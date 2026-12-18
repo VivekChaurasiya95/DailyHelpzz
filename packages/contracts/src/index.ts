@@ -1,0 +1,166 @@
+import { z } from "zod";
+
+export const FamilyRoleSchema = z.enum([
+  "OWNER",
+  "COORDINATOR",
+  "MEMBER",
+  "TRUSTED_CONTACT",
+]);
+export type FamilyRole = z.infer<typeof FamilyRoleSchema>;
+
+export const MembershipStatusSchema = z.enum(["ACTIVE", "INVITED", "REVOKED"]);
+export type MembershipStatus = z.infer<typeof MembershipStatusSchema>;
+
+export const ConsentScopeSchema = z.enum([
+  "ASSISTANCE_NOTES",
+  "LOCATION_SHARE",
+  "CONTACT_COORDINATION",
+  "PROVIDER_SUMMARY_SHARE",
+]);
+export type ConsentScope = z.infer<typeof ConsentScopeSchema>;
+
+export const ConsentStatusSchema = z.enum(["GRANTED", "REVOKED", "EXPIRED"]);
+export type ConsentStatus = z.infer<typeof ConsentStatusSchema>;
+
+export const RequestCategorySchema = z.enum([
+  "MEDICAL_VISIT_COORDINATION",
+  "TRANSPORT_ASSISTANCE",
+  "HOUSEHOLD_HELP",
+  "URGENT_CONCERN",
+  "GENERAL_ASSISTANCE",
+]);
+export type RequestCategory = z.infer<typeof RequestCategorySchema>;
+
+export const RequestStatusSchema = z.enum([
+  "SUBMITTED",
+  "UNDERSTANDING",
+  "PLAN_READY",
+  "NEEDS_CLARIFICATION",
+  "AWAITING_APPROVAL",
+  "REJECTED",
+  "CANCELLED",
+  "APPROVED",
+  "IN_PROGRESS",
+  "FAILED",
+  "NEEDS_REVIEW",
+  "COMPLETED",
+]);
+export type RequestStatus = z.infer<typeof RequestStatusSchema>;
+
+export const UrgencyLabelSchema = z.enum([
+  "LOW",
+  "NORMAL",
+  "ELEVATED",
+  "URGENT_REVIEW",
+]);
+export type UrgencyLabel = z.infer<typeof UrgencyLabelSchema>;
+
+export const PlanStepTypeSchema = z.enum([
+  "SHOW_PROVIDER_OPTIONS",
+  "CONFIRM_TIME_WINDOW",
+  "ASK_TRANSPORT_NEED",
+  "NOTIFY_FAMILY_COORDINATOR",
+  "SHARE_SUMMARY_WITH_PROVIDER",
+]);
+export type PlanStepType = z.infer<typeof PlanStepTypeSchema>;
+
+export const ApprovalDecisionSchema = z.enum([
+  "APPROVED",
+  "REJECTED",
+  "CANCELLED",
+]);
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+
+export const TaskStatusSchema = z.enum([
+  "PENDING",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "FAILED",
+  "CANCELLED",
+]);
+export type TaskStatus = z.infer<typeof TaskStatusSchema>;
+
+export const EventTypeSchema = z.enum([
+  "REQUEST_SUBMITTED",
+  "PLAN_GENERATED",
+  "PLAN_APPROVED",
+  "PLAN_REJECTED",
+  "TASK_CREATED",
+  "TASK_CLAIMED",
+  "TASK_REASSIGNED",
+  "TASK_COMPLETED",
+  "NOTIFICATION_SENT",
+  "CONSENT_GRANTED",
+  "CONSENT_REVOKED",
+  "EMERGENCY_SIMULATION_TRIGGERED",
+]);
+export type EventType = z.infer<typeof EventTypeSchema>;
+
+export const PlanStepSchema = z.object({
+  type: PlanStepTypeSchema,
+  title: z.string().min(1).max(160),
+  description: z.string().min(1).max(400),
+  requiresApproval: z.boolean(),
+  requiredConsentScope: ConsentScopeSchema.optional(),
+});
+export type PlanStep = z.infer<typeof PlanStepSchema>;
+
+export const AssistancePlanOutputSchema = z.object({
+  intent: RequestCategorySchema,
+  summary: z.string().min(1).max(300),
+  urgencyLabel: UrgencyLabelSchema,
+  clarifyingQuestions: z.array(z.string().min(1).max(200)).max(5),
+  steps: z.array(PlanStepSchema).min(1).max(8),
+  contextUsed: z.array(z.string().min(1).max(120)),
+  safetyNote: z.string().min(1).max(300),
+});
+export type AssistancePlanOutput = z.infer<typeof AssistancePlanOutputSchema>;
+
+export const CreateAssistanceRequestInputSchema = z.object({
+  familyId: z.string().min(1),
+  requesterProfileId: z.string().min(1),
+  category: RequestCategorySchema.optional(),
+  originalMessage: z.string().trim().min(3).max(2000),
+});
+export type CreateAssistanceRequestInput = z.infer<
+  typeof CreateAssistanceRequestInputSchema
+>;
+
+export const GrantConsentInputSchema = z.object({
+  granteeUserId: z.string().min(1),
+  scope: ConsentScopeSchema,
+  purpose: z.string().trim().min(3).max(300),
+  expiresAt: z.string().datetime().optional(),
+});
+export type GrantConsentInput = z.infer<typeof GrantConsentInputSchema>;
+
+export const ApprovePlanInputSchema = z.object({
+  approvedActionSummary: z.string().trim().min(3).max(300).optional(),
+  selectedProviderId: z.string().min(1).optional(),
+  preferredTimeWindow: z.string().trim().max(120).optional(),
+  needsTransport: z.boolean().optional(),
+});
+export type ApprovePlanInput = z.infer<typeof ApprovePlanInputSchema>;
+
+export const RejectPlanInputSchema = z.object({
+  reason: z.string().trim().max(300).optional(),
+});
+export type RejectPlanInput = z.infer<typeof RejectPlanInputSchema>;
+
+export const ReassignTaskInputSchema = z.object({
+  assigneeUserId: z.string().min(1),
+  reason: z.string().trim().max(240).optional(),
+});
+export type ReassignTaskInput = z.infer<typeof ReassignTaskInputSchema>;
+
+export const SimulateEmergencyInputSchema = z.object({
+  familyId: z.string().min(1),
+  requesterProfileId: z.string().min(1),
+  situationSummary: z.string().trim().min(3).max(500),
+  confirmedContactShare: z.boolean(),
+  includeLocationIfConsented: z.boolean().default(false),
+});
+export type SimulateEmergencyInput = z.infer<
+  typeof SimulateEmergencyInputSchema
+>;
+

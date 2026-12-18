@@ -1,0 +1,278 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FamilyRole {
+  OWNER
+  COORDINATOR
+  MEMBER
+  TRUSTED_CONTACT
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  REVOKED
+}
+
+enum ConsentScope {
+  ASSISTANCE_NOTES
+  LOCATION_SHARE
+  CONTACT_COORDINATION
+  PROVIDER_SUMMARY_SHARE
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+  EXPIRED
+}
+
+enum RequestCategory {
+  MEDICAL_VISIT_COORDINATION
+  TRANSPORT_ASSISTANCE
+  HOUSEHOLD_HELP
+  URGENT_CONCERN
+  GENERAL_ASSISTANCE
+}
+
+enum RequestStatus {
+  SUBMITTED
+  UNDERSTANDING
+  PLAN_READY
+  NEEDS_CLARIFICATION
+  AWAITING_APPROVAL
+  REJECTED
+  CANCELLED
+  APPROVED
+  IN_PROGRESS
+  FAILED
+  NEEDS_REVIEW
+  COMPLETED
+}
+
+enum UrgencyLabel {
+  LOW
+  NORMAL
+  ELEVATED
+  URGENT_REVIEW
+}
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum EventType {
+  REQUEST_SUBMITTED
+  PLAN_GENERATED
+  PLAN_APPROVED
+  PLAN_REJECTED
+  TASK_CREATED
+  TASK_CLAIMED
+  TASK_REASSIGNED
+  TASK_COMPLETED
+  NOTIFICATION_SENT
+  CONSENT_GRANTED
+  CONSENT_REVOKED
+  EMERGENCY_SIMULATION_TRIGGERED
+}
+
+model User {
+  id          String   @id
+  displayName String
+  email       String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships      FamilyMembership[]
+  profiles         MemberProfile[]
+  consentsReceived ConsentGrant[]     @relation("ConsentGrantee")
+  approvals        Approval[]
+  assignedTasks    CoordinationTask[] @relation("TaskAssignee")
+  activityEvents   ActivityEvent[]
+}
+
+model Family {
+  id        String   @id
+  name      String
+  createdAt DateTime @default(now())
+
+  memberships    FamilyMembership[]
+  profiles       MemberProfile[]
+  consents       ConsentGrant[]
+  requests       AssistanceRequest[]
+  activityEvents ActivityEvent[]
+}
+
+model FamilyMembership {
+  id        String           @id @default(cuid())
+  familyId  String
+  userId    String
+  role      FamilyRole
+  status    MembershipStatus @default(ACTIVE)
+  createdAt DateTime         @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, userId])
+}
+
+model MemberProfile {
+  id                     String   @id
+  familyId               String
+  userId                 String?
+  displayName            String
+  relationshipLabel      String
+  preferredContactMethod String
+  assistanceNotes        String?
+  preferredClinicLabel   String?
+  accessibilityNeeds     String?
+  preferredTimeWindow    String?
+  emergencyContactPhone  String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  family   Family              @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user     User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  consents ConsentGrant[]      @relation("ConsentSubject")
+  requests AssistanceRequest[]
+}
+
+model ConsentGrant {
+  id               String        @id @default(cuid())
+  familyId         String
+  subjectProfileId String
+  granteeUserId    String
+  scope            ConsentScope
+  purpose          String
+  status           ConsentStatus @default(GRANTED)
+  grantedAt        DateTime      @default(now())
+  expiresAt        DateTime?
+  revokedAt        DateTime?
+
+  family         Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  subjectProfile MemberProfile @relation("ConsentSubject", fields: [subjectProfileId], references: [id], onDelete: Cascade)
+  granteeUser    User          @relation("ConsentGrantee", fields: [granteeUserId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, subjectProfileId, granteeUserId, scope])
+}
+
+model AssistanceRequest {
+  id                 String          @id @default(cuid())
+  familyId           String
+  requesterProfileId String
+  category           RequestCategory @default(GENERAL_ASSISTANCE)
+  originalMessage    String
+  normalizedSummary  String?
+  urgencyLabel       UrgencyLabel    @default(NORMAL)
+  status             RequestStatus   @default(SUBMITTED)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  family           Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  requesterProfile MemberProfile      @relation(fields: [requesterProfileId], references: [id], onDelete: Cascade)
+  plans            AssistancePlan[]
+  tasks            CoordinationTask[]
+  activityEvents   ActivityEvent[]
+}
+
+model AssistancePlan {
+  id                  String   @id @default(cuid())
+  requestId           String
+  version             Int      @default(1)
+  summary             String
+  steps               Json
+  contextReferences   Json
+  clarifyingQuestions Json     @default("[]")
+  safetyNote          String
+  requiresApproval    Boolean  @default(true)
+  createdAt           DateTime @default(now())
+
+  request  AssistanceRequest  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approval Approval?
+  tasks    CoordinationTask[]
+
+  @@unique([requestId, version])
+}
+
+model Approval {
+  id                    String           @id @default(cuid())
+  planId                String           @unique
+  approverUserId        String
+  decision              ApprovalDecision
+  approvedActionSummary String
+  createdAt             DateTime         @default(now())
+
+  plan     AssistancePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  approver User           @relation(fields: [approverUserId], references: [id], onDelete: Cascade)
+}
+
+model CoordinationTask {
+  id                  String     @id @default(cuid())
+  requestId           String
+  planId              String
+  type                String
+  status              TaskStatus @default(PENDING)
+  assignedToUserId    String?
+  selectedProviderId  String?
+  preferredTimeWindow String?
+  needsTransport      Boolean    @default(false)
+  externalReference   String?
+  idempotencyKey      String     @unique
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  request          AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  plan             AssistancePlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  assignedToUser   User?             @relation("TaskAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  selectedProvider Provider?         @relation(fields: [selectedProviderId], references: [id], onDelete: SetNull)
+}
+
+model ActivityEvent {
+  id          String    @id @default(cuid())
+  familyId    String
+  requestId   String?
+  actorUserId String?
+  eventType   EventType
+  summary     String
+  metadata    Json      @default("{}")
+  createdAt   DateTime  @default(now())
+
+  family  Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  request AssistanceRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor   User?              @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([familyId, createdAt])
+}
+
+model Provider {
+  id                String   @id
+  name              String
+  category          String
+  addressLabel      String
+  phoneLabel        String
+  latitude          Float?
+  longitude         Float?
+  isDemoData        Boolean  @default(true)
+  availabilityLabel String
+  createdAt         DateTime @default(now())
+
+  tasks CoordinationTask[]
+}
+

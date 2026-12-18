@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dailyhelpz-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dailyhelpz
+      POSTGRES_PASSWORD: dailyhelpz_dev
+      POSTGRES_DB: dailyhelpz
+    ports:
+      - "5432:5432"
+    volumes:
+      - dailyhelpz_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dailyhelpz -d dailyhelpz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dailyhelpz_pgdata:
+

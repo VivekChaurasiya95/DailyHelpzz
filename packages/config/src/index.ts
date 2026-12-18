@@ -1,0 +1,17 @@
+import { z } from "zod";
+
+export const ApiEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(3001),
+  DATABASE_URL: z.string().min(1),
+  APP_BASE_URL: z.string().url().default("http://localhost:3000"),
+  AI_PROVIDER: z.enum(["fallback", "gemini", "openai"]).default("fallback"),
+  AI_API_KEY: z.string().optional().default(""),
+  AI_MODEL: z.string().optional().default(""),
+});
+
+export type ApiEnv = z.infer<typeof ApiEnvSchema>;
+
+export function loadApiEnv(raw: Record<string, string | undefined>): ApiEnv {
+  return ApiEnvSchema.parse(raw);
+}

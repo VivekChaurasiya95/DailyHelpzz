@@ -1,0 +1,21 @@
+{
+  "name": "dailyhelpz",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DailyHelpz — Autonomous Family Care Coordinator (Hackathon MVP)",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @dailyhelpz/api prisma:migrate",
+    "db:seed": "pnpm --filter @dailyhelpz/api prisma:seed",
+    "db:reset": "pnpm --filter @dailyhelpz/api prisma:reset"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

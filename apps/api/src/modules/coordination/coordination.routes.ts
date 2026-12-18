@@ -1,0 +1,402 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import {
+  ApprovePlanInputSchema,
+  ReassignTaskInputSchema,
+  RejectPlanInputSchema,
+  SimulateEmergencyInputSchema,
+} from "@dailyhelpz/contracts";
+import { AppError } from "@dailyhelpz/shared";
+import { prisma } from "../../lib/prisma.js";
+import {
+  assertFamilyMember,
+  resolveActorUserId,
+} from "../identity/identity.js";
+import {
+  getActiveConsentGrants,
+  hasActiveScope,
+} from "../consent/consent.service.js";
+import { recordActivity } from "../activity/activity.service.js";
+
+const PlanParamsSchema = z.object({ planId: z.string().min(1) });
+const TaskParamsSchema = z.object({ taskId: z.string().min(1) });
+
+export async function registerCoordinationRoutes(app: FastifyInstance) {
+  app.post("/api/plans/:planId/approve", async (req) => {
+    const { planId } = PlanParamsSchema.parse(req.params);
+    const body = ApprovePlanInputSchema.parse(req.body ?? {});
+    const actorUserId = await resolveActorUserId(req);
+
+    const plan = await prisma.assistancePlan.findUnique({
+      where: { id: planId },
+      include: {
+        request: {
+          include: {
+            requesterProfile: true,
+          },
+        },
+        approval: true,
+        tasks: true,
+      },
+    });
+
+    if (!plan) {
+      throw new AppError(404, "PLAN_NOT_FOUND", "Assistance plan not found.");
+    }
+
+    await assertFamilyMember(plan.request.familyId, actorUserId);
+
+    // Idempotent return if already approved
+    if (plan.approval) {
+      if (plan.approval.decision === "APPROVED") {
+        return {
+          approval: plan.approval,
+          task: plan.tasks[0] ?? null,
+          idempotent: true,
+        };
+      }
+      throw new AppError(
+        409,
+        "PLAN_ALREADY_DECIDED",
+        `Plan already has decision: ${plan.approval.decision}`
+      );
+    }
+
+    // Find active coordinator in family
+    const coordinatorMembership = await prisma.familyMembership.findFirst({
+      where: {
+        familyId: plan.request.familyId,
+        role: "COORDINATOR",
+        status: "ACTIVE",
+      },
+      include: { user: true },
+    });
+
+    // Verify CONTACT_COORDINATION consent before creating coordinator notification task
+    // (skip only if the coordinator is submitting for themselves)
+    const isSelfCoordination =
+      Boolean(coordinatorMembership?.userId) &&
+      plan.request.requesterProfile.userId === coordinatorMembership?.userId;
+
+    const activeGrants = await getActiveConsentGrants(
+      plan.request.familyId,
+      plan.request.requesterProfileId
+    );
+    if (!isSelfCoordination && !hasActiveScope(activeGrants, "CONTACT_COORDINATION")) {
+      throw new AppError(
+        403,
+        "CONSENT_REQUIRED",
+        "CONTACT_COORDINATION consent is required before notifying a family coordinator."
+      );
+    }
+
+    const approvedSummary =
+      body.approvedActionSummary ??
+      `Approved coordination plan for: ${plan.summary}`;
+    const idempotencyKey = `approve_${plan.id}`;
+
+    const [approval, task] = await prisma.$transaction([
+      prisma.approval.create({
+        data: {
+          planId: plan.id,
+          approverUserId: actorUserId,
+          decision: "APPROVED",
+          approvedActionSummary: approvedSummary,
+        },
+      }),
+      prisma.coordinationTask.create({
+        data: {
+          requestId: plan.requestId,
+          planId: plan.id,
+          type: "COORDINATOR_FOLLOW_UP",
+          status: "IN_PROGRESS",
+          assignedToUserId: coordinatorMembership?.userId ?? null,
+          selectedProviderId: body.selectedProviderId ?? null,
+          preferredTimeWindow: body.preferredTimeWindow ?? null,
+          needsTransport: body.needsTransport ?? false,
+          externalReference: `DEMO-TASK-${plan.id.slice(-6).toUpperCase()}`,
+          idempotencyKey,
+        },
+        include: {
+          assignedToUser: { select: { id: true, displayName: true } },
+          selectedProvider: true,
+        },
+      }),
+      prisma.assistanceRequest.update({
+        where: { id: plan.requestId },
+        data: { status: "IN_PROGRESS" },
+      }),
+    ]);
+
+    await recordActivity({
+      familyId: plan.request.familyId,
+      requestId: plan.requestId,
+      actorUserId,
+      eventType: "PLAN_APPROVED",
+      summary: approvedSummary,
+      metadata: { planId: plan.id, approvalId: approval.id },
+    });
+
+    await recordActivity({
+      familyId: plan.request.familyId,
+      requestId: plan.requestId,
+      actorUserId,
+      eventType: "TASK_CREATED",
+      summary: `Created coordination task assigned to ${
+        coordinatorMembership?.user.displayName ?? "family coordinator"
+      }.`,
+      metadata: {
+        taskId: task.id,
+        selectedProviderId: body.selectedProviderId ?? null,
+        needsTransport: body.needsTransport ?? false,
+      },
+    });
+
+    await recordActivity({
+      familyId: plan.request.familyId,
+      requestId: plan.requestId,
+      actorUserId: null,
+      eventType: "NOTIFICATION_SENT",
+      summary: `In-app demo notification delivered to ${
+        coordinatorMembership?.user.displayName ?? "coordinator"
+      }.`,
+      metadata: { channel: "in-app-demo", taskId: task.id },
+    });
+
+    return { approval, task, idempotent: false };
+  });
+
+  app.post("/api/plans/:planId/reject", async (req) => {
+    const { planId } = PlanParamsSchema.parse(req.params);
+    const body = RejectPlanInputSchema.parse(req.body ?? {});
+    const actorUserId = await resolveActorUserId(req);
+
+    const plan = await prisma.assistancePlan.findUnique({
+      where: { id: planId },
+      include: { request: true, approval: true },
+    });
+
+    if (!plan) {
+      throw new AppError(404, "PLAN_NOT_FOUND", "Assistance plan not found.");
+    }
+    await assertFamilyMember(plan.request.familyId, actorUserId);
+
+    if (plan.approval) {
+      throw new AppError(
+        409,
+        "PLAN_ALREADY_DECIDED",
+        `Plan already has decision: ${plan.approval.decision}`
+      );
+    }
+
+    const summary = body.reason
+      ? `Plan rejected: ${body.reason}`
+      : "Plan rejected by family member.";
+
+    const [approval] = await prisma.$transaction([
+      prisma.approval.create({
+        data: {
+          planId: plan.id,
+          approverUserId: actorUserId,
+          decision: "REJECTED",
+          approvedActionSummary: summary,
+        },
+      }),
+      prisma.assistanceRequest.update({
+        where: { id: plan.requestId },
+        data: { status: "REJECTED" },
+      }),
+    ]);
+
+    await recordActivity({
+      familyId: plan.request.familyId,
+      requestId: plan.requestId,
+      actorUserId,
+      eventType: "PLAN_REJECTED",
+      summary,
+      metadata: { planId: plan.id },
+    });
+
+    return { approval };
+  });
+
+  app.post("/api/coordination-tasks/:taskId/claim", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: { request: true },
+    });
+
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    const actor = await prisma.user.findUnique({ where: { id: actorUserId } });
+    const updatedTask = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: {
+        assignedToUserId: actorUserId,
+        status: task.status === "PENDING" ? "IN_PROGRESS" : task.status,
+      },
+      include: {
+        assignedToUser: { select: { id: true, displayName: true } },
+        selectedProvider: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "TASK_CLAIMED",
+      summary: `${actor?.displayName ?? "Family member"} claimed the coordination task.`,
+      metadata: { taskId: task.id },
+    });
+
+    return { task: updatedTask };
+  });
+
+  app.post("/api/coordination-tasks/:taskId/reassign", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const body = ReassignTaskInputSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: { request: true },
+    });
+
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+    await assertFamilyMember(task.request.familyId, body.assigneeUserId);
+
+    const assignee = await prisma.user.findUnique({
+      where: { id: body.assigneeUserId },
+    });
+
+    const updatedTask = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: {
+        assignedToUserId: body.assigneeUserId,
+      },
+      include: {
+        assignedToUser: { select: { id: true, displayName: true } },
+        selectedProvider: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "TASK_REASSIGNED",
+      summary: `Reassigned coordination task to backup contact ${
+        assignee?.displayName ?? body.assigneeUserId
+      }${body.reason ? ` (${body.reason})` : ""}.`,
+      metadata: { taskId: task.id, assigneeUserId: body.assigneeUserId },
+    });
+
+    return { task: updatedTask };
+  });
+
+  app.post("/api/coordination-tasks/:taskId/complete", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: { request: true },
+    });
+
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    const [updatedTask] = await prisma.$transaction([
+      prisma.coordinationTask.update({
+        where: { id: task.id },
+        data: { status: "COMPLETED" },
+      }),
+      prisma.assistanceRequest.update({
+        where: { id: task.requestId },
+        data: { status: "COMPLETED" },
+      }),
+    ]);
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "TASK_COMPLETED",
+      summary: "Coordination task marked as completed.",
+      metadata: { taskId: task.id },
+    });
+
+    return { task: updatedTask };
+  });
+
+  // P1: Controlled 404Error Emergency Simulation (explicitly demo-only)
+  app.post("/api/emergency-simulation", async (req) => {
+    const body = SimulateEmergencyInputSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+    await assertFamilyMember(body.familyId, actorUserId);
+
+    if (!body.confirmedContactShare) {
+      throw new AppError(
+        400,
+        "CONFIRMATION_REQUIRED",
+        "Explicit confirmation is required before running the emergency contact simulation."
+      );
+    }
+
+    const activeGrants = await getActiveConsentGrants(
+      body.familyId,
+      body.requesterProfileId
+    );
+    const canShareLocation =
+      body.includeLocationIfConsented &&
+      hasActiveScope(activeGrants, "LOCATION_SHARE");
+
+    const contacts = await prisma.memberProfile.findMany({
+      where: {
+        familyId: body.familyId,
+        id: { not: body.requesterProfileId },
+      },
+      select: {
+        id: true,
+        displayName: true,
+        relationshipLabel: true,
+        emergencyContactPhone: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: body.familyId,
+      actorUserId,
+      eventType: "EMERGENCY_SIMULATION_TRIGGERED",
+      summary:
+        "Demo simulation: 404Error urgent-concern escalation previewed (no real emergency call placed).",
+      metadata: {
+        isDemoSimulation: true,
+        locationIncluded: canShareLocation,
+        notifiedContacts: contacts.map((c) => c.displayName),
+      },
+    });
+
+    return {
+      isDemoSimulation: true,
+      guidance:
+        "DEMO SIMULATION ONLY: No real emergency call was placed. In a real emergency, contact local emergency services (e.g., 911 / 112) immediately.",
+      locationShared: canShareLocation,
+      simulatedContactsNotified: contacts,
+      timestamp: new Date().toISOString(),
+    };
+  });
+}
+

@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "DailyHelpz",
+    "slug": "dailyhelpz",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "dailyhelpz",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.dailyhelpz.app"
+    },
+    "android": {
+      "package": "com.dailyhelpz.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#155E4B"
+      }
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
+
