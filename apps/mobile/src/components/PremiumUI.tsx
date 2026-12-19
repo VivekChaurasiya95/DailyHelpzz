@@ -15,9 +15,11 @@ import {
   ChevronRight,
   FileText,
   Home,
+  LogIn,
   Plus,
   ShieldAlert,
   User,
+  Wrench,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import {
@@ -72,7 +74,7 @@ export function ProfileAvatarButton({
   size?: number;
   darkSurface?: boolean;
 }) {
-  const { persona, setPersonaId } = usePersona();
+  const { persona, providerSession, setPersonaId } = usePersona();
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -110,7 +112,7 @@ export function ProfileAvatarButton({
             },
           ]}
         >
-          {persona.initials}
+          {providerSession ? "SP" : persona.initials}
         </Text>
       </Pressable>
 
@@ -164,7 +166,7 @@ export function ProfileAvatarButton({
                       <Text style={styles.optionName}>{p.name}</Text>
                       <Text style={styles.optionRole}>{p.roleLabel}</Text>
                     </View>
-                    {selected && (
+                    {selected && !providerSession && (
                       <View style={styles.checkBadge}>
                         <Check
                           size={12}
@@ -179,6 +181,60 @@ export function ProfileAvatarButton({
             </View>
 
             <View style={styles.sheetDivider} />
+
+            {providerSession && (
+              <Pressable
+                onPress={() => {
+                  safeHaptic();
+                  setOpen(false);
+                  router.push("/provider-portal");
+                }}
+                style={({ pressed }) => [
+                  styles.urgentRow,
+                  { backgroundColor: COLORS.surfaceTint, borderColor: COLORS.borderTint, marginBottom: 8 },
+                  pressed && styles.pressedCard,
+                ]}
+              >
+                <View style={[styles.urgentIconWrap, { backgroundColor: COLORS.primary }]}>
+                  <Wrench size={18} color="#FFFFFF" strokeWidth={ICON_STROKE} />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.urgentRowTitle, { color: COLORS.primary }]}>
+                    Service Provider Portal
+                  </Text>
+                  <Text style={[styles.urgentRowSub, { color: COLORS.inkSecondary }]}>
+                    Manage bookings &amp; profile ({providerSession.name})
+                  </Text>
+                </View>
+                <ChevronRight size={16} color={COLORS.primary} strokeWidth={ICON_STROKE} />
+              </Pressable>
+            )}
+
+            <Pressable
+              onPress={() => {
+                safeHaptic();
+                setOpen(false);
+                router.push("/auth");
+              }}
+              style={({ pressed }) => [
+                styles.urgentRow,
+                { backgroundColor: COLORS.primary, borderColor: COLORS.primary, marginBottom: 8 },
+                pressed && styles.pressedCard,
+              ]}
+            >
+              <View style={[styles.urgentIconWrap, { backgroundColor: "rgba(255,255,255,0.2)" }]}>
+                <LogIn size={18} color="#FFFFFF" strokeWidth={ICON_STROKE} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.urgentRowTitle, { color: "#FFFFFF" }]}>
+                  Sign In / Register
+                </Text>
+                <Text style={[styles.urgentRowSub, { color: "#D1FAE5" }]}>
+                  Create Family or Service Provider account
+                </Text>
+              </View>
+              <ChevronRight size={16} color="#FFFFFF" strokeWidth={ICON_STROKE} />
+            </Pressable>
 
             <Pressable
               onPress={() => {
@@ -380,6 +436,38 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     ...TYPE.display,
+  },
+  providerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: COLORS.surfaceTint,
+    borderColor: COLORS.borderTint,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  providerPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.primary,
+  },
+  authBtn: {
+    marginTop: 14,
+    backgroundColor: COLORS.primary,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  authBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
   },
   pill: {
     paddingHorizontal: SPACE.sm,

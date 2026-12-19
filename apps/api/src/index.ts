@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 import { loadApiEnv } from "@dailyhelpz/config";
 import { AppError } from "@dailyhelpz/shared";
 import { prisma } from "./lib/prisma.js";
+import { registerAuthRoutes } from "./modules/identity/auth.routes.js";
 import { registerFamilyRoutes } from "./modules/families/families.routes.js";
 import { registerConsentRoutes } from "./modules/consent/consent.routes.js";
 import { registerRequestRoutes } from "./modules/requests/requests.routes.js";
@@ -68,6 +69,7 @@ app.get("/health", async () => {
   };
 });
 
+await registerAuthRoutes(app);
 await registerFamilyRoutes(app);
 await registerConsentRoutes(app);
 await registerRequestRoutes(app);

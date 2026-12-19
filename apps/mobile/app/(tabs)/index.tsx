@@ -27,7 +27,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   CARD_SHADOW,
   COLORS,
@@ -129,7 +129,7 @@ function getInitials(name: string): string {
 }
 
 export default function HomeScreen() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -147,7 +147,7 @@ export default function HomeScreen() {
     setError(null);
     try {
       const res = await apiFetch<FamilyDashboardData>(
-        `/api/families/${DEFAULT_FAMILY_ID}`,
+        `/api/families/${familyId}`,
         persona.id
       );
       setData(res);
@@ -157,7 +157,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [persona.id]);
+  }, [persona.id, familyId]);
 
   useEffect(() => {
     setLoading(true);

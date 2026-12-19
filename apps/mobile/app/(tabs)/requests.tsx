@@ -13,7 +13,7 @@ import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, Plus, Search, X } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   COLORS,
   ICON_STROKE,
@@ -49,7 +49,7 @@ function formatCategory(cat: string): string {
 }
 
 export default function RequestsTab() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [requests, setRequests] = useState<RequestItem[]>([]);
@@ -63,7 +63,7 @@ export default function RequestsTab() {
     setError(null);
     try {
       const res = await apiFetch<{ requests: RequestItem[] }>(
-        `/api/families/${DEFAULT_FAMILY_ID}`,
+        `/api/families/${familyId}`,
         persona.id
       );
       setRequests(res.requests);
@@ -73,7 +73,7 @@ export default function RequestsTab() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [persona.id]);
+  }, [persona.id, familyId]);
 
   useEffect(() => {
     void load();

@@ -20,6 +20,13 @@ export interface DemoPersona {
   initials: string;
 }
 
+export interface ProviderSession {
+  id: string;
+  name: string;
+  serviceTag: string;
+  phoneLabel: string;
+}
+
 export const DEMO_PERSONAS: DemoPersona[] = [
   {
     id: DEMO_USERS.AARAV,
@@ -59,21 +66,77 @@ export const DEFAULT_FAMILY_ID = DEMO_FAMILY_ID;
 
 interface PersonaContextValue {
   persona: DemoPersona;
+  familyId: string;
+  providerSession: ProviderSession | null;
   setPersonaId: (id: string) => void;
+  setFamilyId: (id: string) => void;
+  loginAsUser: (user: DemoPersona, familyId?: string | null) => void;
+  loginAsProvider: (provider: ProviderSession) => void;
+  clearCustomAuth: () => void;
 }
 
 const PersonaContext = createContext<PersonaContextValue>({
   persona: DEMO_PERSONAS[0],
+  familyId: DEMO_FAMILY_ID,
+  providerSession: null,
   setPersonaId: () => {},
+  setFamilyId: () => {},
+  loginAsUser: () => {},
+  loginAsProvider: () => {},
+  clearCustomAuth: () => {},
 });
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
-  const [personaId, setPersonaId] = useState<string>(DEMO_PERSONAS[0].id);
+  const [personaId, setPersonaIdState] = useState<string>(DEMO_PERSONAS[0].id);
+  const [customUser, setCustomUser] = useState<DemoPersona | null>(null);
+  const [familyId, setFamilyId] = useState<string>(DEMO_FAMILY_ID);
+  const [providerSession, setProviderSession] =
+    useState<ProviderSession | null>(null);
+
   const persona =
-    DEMO_PERSONAS.find((p) => p.id === personaId) ?? DEMO_PERSONAS[0];
+    customUser ??
+    DEMO_PERSONAS.find((p) => p.id === personaId) ??
+    DEMO_PERSONAS[0];
+
+  const setPersonaId = (id: string) => {
+    setCustomUser(null);
+    setProviderSession(null);
+    setFamilyId(DEMO_FAMILY_ID);
+    setPersonaIdState(id);
+  };
+
+  const loginAsUser = (user: DemoPersona, newFamilyId?: string | null) => {
+    setProviderSession(null);
+    setCustomUser(user);
+    if (newFamilyId) {
+      setFamilyId(newFamilyId);
+    }
+  };
+
+  const loginAsProvider = (provider: ProviderSession) => {
+    setProviderSession(provider);
+  };
+
+  const clearCustomAuth = () => {
+    setCustomUser(null);
+    setProviderSession(null);
+    setFamilyId(DEMO_FAMILY_ID);
+    setPersonaIdState(DEMO_PERSONAS[0].id);
+  };
 
   return (
-    <PersonaContext.Provider value={{ persona, setPersonaId }}>
+    <PersonaContext.Provider
+      value={{
+        persona,
+        familyId,
+        providerSession,
+        setPersonaId,
+        setFamilyId,
+        loginAsUser,
+        loginAsProvider,
+        clearCustomAuth,
+      }}
+    >
       {children}
     </PersonaContext.Provider>
   );
@@ -105,4 +168,3 @@ export async function apiFetch<T>(
   }
   return data as T;
 }
-

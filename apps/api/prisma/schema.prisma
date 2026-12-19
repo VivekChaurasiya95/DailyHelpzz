@@ -96,11 +96,12 @@ enum EventType {
 }
 
 model User {
-  id          String   @id
-  displayName String
-  email       String   @unique
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(cuid())
+  displayName  String
+  email        String   @unique
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   memberships      FamilyMembership[]
   profiles         MemberProfile[]
@@ -113,7 +114,7 @@ model User {
 }
 
 model Family {
-  id        String   @id
+  id        String   @id @default(cuid())
   name      String
   createdAt DateTime @default(now())
 
@@ -139,7 +140,7 @@ model FamilyMembership {
 }
 
 model MemberProfile {
-  id                     String   @id
+  id                     String   @id @default(cuid())
   familyId               String
   userId                 String?
   displayName            String
@@ -272,12 +273,18 @@ model ActivityEvent {
 }
 
 model Provider {
-  id                String   @id
+  id                String   @id @default(cuid())
   name              String
+  email             String?  @unique
+  passwordHash      String?
   category          String
   serviceTag        String   @default("General Service")
   addressLabel      String
   phoneLabel        String
+  serviceArea       String?
+  operatingHours    String?
+  hourlyRateLabel   String?
+  bio               String?
   latitude          Float?
   longitude         Float?
   isDemoData        Boolean  @default(true)

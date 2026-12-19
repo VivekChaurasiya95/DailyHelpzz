@@ -11,7 +11,7 @@ import {
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Lock, Send } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   COLORS,
   DARK_SHADOW,
@@ -39,8 +39,10 @@ const REQUESTERS = [
 
 export default function NewRequestScreen() {
   const router = useRouter();
-  const { persona } = usePersona();
-  const [requesterProfileId, setRequesterProfileId] = useState("prof_meera");
+  const { persona, familyId } = usePersona();
+  const [requesterProfileId, setRequesterProfileId] = useState(
+    persona.profileId || "prof_meera"
+  );
   const [category, setCategory] = useState<string>("GENERAL_ASSISTANCE");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -63,7 +65,7 @@ export default function NewRequestScreen() {
         {
           method: "POST",
           body: JSON.stringify({
-            familyId: DEFAULT_FAMILY_ID,
+            familyId,
             requesterProfileId,
             category,
             originalMessage: message.trim(),

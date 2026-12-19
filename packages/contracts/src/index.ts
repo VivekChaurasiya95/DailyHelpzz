@@ -199,10 +199,47 @@ export type CreateRoutineCheckInInput = z.infer<
 export const UpdateProviderContactSchema = z.object({
   phoneLabel: z.string().trim().min(5).max(40),
   addressLabel: z.string().trim().min(3).max(200).optional(),
+  serviceArea: z.string().trim().max(120).optional(),
+  operatingHours: z.string().trim().max(120).optional(),
+  hourlyRateLabel: z.string().trim().max(80).optional(),
+  bio: z.string().trim().max(400).optional(),
 });
 export type UpdateProviderContactInput = z.infer<
   typeof UpdateProviderContactSchema
 >;
+
+export const UserSignupInputSchema = z.object({
+  displayName: z.string().trim().min(2).max(100),
+  email: z.string().trim().email(),
+  password: z.string().min(6).max(100),
+  familyName: z.string().trim().min(2).max(100).optional(),
+  relationshipLabel: z.string().trim().max(80).optional(),
+  preferredContactMethod: z.string().trim().max(80).optional(),
+});
+
+export const LoginInputSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+});
+
+export const CreateFamilyInputSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  relationshipLabel: z.string().trim().max(80).optional(),
+});
+
+export const ProviderSignupInputSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email(),
+  password: z.string().min(6).max(100),
+  phoneLabel: z.string().trim().min(5).max(40),
+  category: RequestCategorySchema,
+  serviceTag: z.string().trim().min(2).max(60),
+  addressLabel: z.string().trim().min(3).max(200),
+  serviceArea: z.string().trim().max(120).optional(),
+  operatingHours: z.string().trim().max(120).optional(),
+  hourlyRateLabel: z.string().trim().max(80).optional(),
+  bio: z.string().trim().max(400).optional(),
+});
 
 export const SimulateEmergencyInputSchema = z.object({
   familyId: z.string().min(1),

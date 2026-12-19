@@ -20,6 +20,14 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
+            name="auth"
+            options={{ title: "Sign In & Onboarding", presentation: "modal" }}
+          />
+          <Stack.Screen
+            name="provider-portal"
+            options={{ title: "Service Provider Portal" }}
+          />
+          <Stack.Screen
             name="requests/new"
             options={{
               title: "New request",

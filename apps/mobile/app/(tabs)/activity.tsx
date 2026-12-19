@@ -12,12 +12,7 @@ import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, SlidersHorizontal } from "lucide-react-native";
 import { DEMO_MEMBER_FILTERS } from "@dailyhelpz/shared";
-import {
-  apiFetch,
-  DEFAULT_FAMILY_ID,
-  DEMO_PERSONAS,
-  usePersona,
-} from "@/lib/api";
+import { apiFetch, DEMO_PERSONAS, usePersona } from "@/lib/api";
 import {
   COLORS,
   DARK_SHADOW,
@@ -145,7 +140,7 @@ function formatTime(iso: string): string {
 }
 
 export default function ActivityTab() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const insets = useSafeAreaInsets();
 
   const weekDays = useMemo(() => buildWeekDays(new Date()), []);
@@ -175,11 +170,11 @@ export default function ActivityTab() {
       const qs = params.toString() ? `?${params.toString()}` : "";
       const [activityRes, familyRes] = await Promise.all([
         apiFetch<{ events: ActivityItem[] }>(
-          `/api/families/${DEFAULT_FAMILY_ID}/activity${qs}`,
+          `/api/families/${familyId}/activity${qs}`,
           persona.id
         ),
         apiFetch<{ requests: RequestOption[] }>(
-          `/api/families/${DEFAULT_FAMILY_ID}`,
+          `/api/families/${familyId}`,
           persona.id
         ),
       ]);
@@ -192,7 +187,7 @@ export default function ActivityTab() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [persona.id, memberFilter, requestFilter]);
+  }, [persona.id, familyId, memberFilter, requestFilter]);
 
   useEffect(() => {
     setLoading(true);

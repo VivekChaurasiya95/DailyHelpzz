@@ -16,7 +16,7 @@ import {
   Phone,
   RefreshCw,
 } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   getCurrentGpsCoords,
   GOOGLE_MAPS_API_KEY_PLACEHOLDER,
@@ -42,7 +42,7 @@ interface NearbyProvider {
 }
 
 export default function NearbyServicesTab() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [coords, setCoords] = useState<GpsCoords | null>(null);
   const [providers, setProviders] = useState<NearbyProvider[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,14 +56,14 @@ export default function NearbyServicesTab() {
       const gps = await getCurrentGpsCoords();
       setCoords(gps);
       const res = await apiFetch<{ providers: NearbyProvider[] }>(
-        `/api/families/${DEFAULT_FAMILY_ID}/providers/nearby?lat=${gps.lat}&lng=${gps.lng}`,
+        `/api/families/${familyId}/providers/nearby?lat=${gps.lat}&lng=${gps.lng}`,
         persona.id
       );
       setProviders(res.providers);
     } finally {
       setLoading(false);
     }
-  }, [persona.id]);
+  }, [persona.id, familyId]);
 
   useEffect(() => {
     void loadNearby();
@@ -73,7 +73,7 @@ export default function NearbyServicesTab() {
     if (phoneDraft.trim().length < 5) return;
     safeHaptic();
     await apiFetch(
-      `/api/families/${DEFAULT_FAMILY_ID}/providers/${providerId}`,
+      `/api/families/${familyId}/providers/${providerId}`,
       persona.id,
       {
         method: "PATCH",

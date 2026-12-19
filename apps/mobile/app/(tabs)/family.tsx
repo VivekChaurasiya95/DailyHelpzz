@@ -12,7 +12,7 @@ import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, ShieldCheck } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   COLORS,
   DARK_SHADOW,
@@ -44,7 +44,7 @@ function getInitials(name: string): string {
 }
 
 export default function FamilyTab() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [members, setMembers] = useState<MemberItem[]>([]);
@@ -56,7 +56,7 @@ export default function FamilyTab() {
     setError(null);
     try {
       const res = await apiFetch<{ members: MemberItem[] }>(
-        `/api/families/${DEFAULT_FAMILY_ID}/members`,
+        `/api/families/${familyId}/members`,
         persona.id
       );
       setMembers(res.members);
@@ -66,7 +66,7 @@ export default function FamilyTab() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [persona.id]);
+  }, [persona.id, familyId]);
 
   useEffect(() => {
     setLoading(true);
