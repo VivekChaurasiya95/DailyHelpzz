@@ -19,7 +19,6 @@ import {
 import { apiFetch, usePersona } from "@/lib/api";
 import {
   getCurrentGpsCoords,
-  GOOGLE_MAPS_API_KEY_PLACEHOLDER,
   type GpsCoords,
   openDeviceDialer,
   openRouteToProvider,
@@ -27,6 +26,7 @@ import {
 } from "@/lib/comms";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic } from "@/components/PremiumUI";
+import OlaMap from "@/components/OlaMap";
 
 interface NearbyProvider {
   id: string;
@@ -52,6 +52,7 @@ export default function NearbyServicesTab() {
 
   const loadNearby = useCallback(async () => {
     setLoading(true);
+    setStatusMsg(null);
     try {
       const gps = await getCurrentGpsCoords();
       setCoords(gps);
@@ -60,6 +61,8 @@ export default function NearbyServicesTab() {
         persona.id
       );
       setProviders(res.providers);
+    } catch (error) {
+      setStatusMsg(error instanceof Error ? error.message : "Unable to load nearby services. Please retry.");
     } finally {
       setLoading(false);
     }
@@ -91,7 +94,7 @@ export default function NearbyServicesTab() {
         <View>
           <Text style={styles.title}>Nearby Services &amp; GPS</Text>
           <Text style={styles.sub}>
-            4 service-tagged contacts sorted by distance from your location
+            Demo service contacts sorted by distance from your location
           </Text>
         </View>
         <TouchableOpacity
@@ -105,7 +108,7 @@ export default function NearbyServicesTab() {
         </TouchableOpacity>
       </View>
 
-      {/* GPS & Google Maps API Placeholder Banner */}
+      {/* Device location or explicitly labelled demo fallback. */}
       <View style={styles.gpsCard}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <MapPin size={15} color={COLORS.primary} />
@@ -115,11 +118,11 @@ export default function NearbyServicesTab() {
         </View>
         <Text style={styles.gpsSub}>
           Source: {coords?.source ?? "initializing"} ·{" "}
-          {GOOGLE_MAPS_API_KEY_PLACEHOLDER
-            ? "Google Maps SDK active"
-            : "Google Maps API Key Placeholder (using device GPS + Maps route links)"}
+          {coords?.source === "demo-house-fallback" ? "Using demo home location" : "Device location"}
         </Text>
       </View>
+
+      <OlaMap places={providers} location={coords} />
 
       {statusMsg && (
         <View style={styles.toast}>
@@ -215,7 +218,7 @@ export default function NearbyServicesTab() {
                   style={styles.routeBtn}
                 >
                   <Navigation size={14} color="#FFFFFF" />
-                  <Text style={styles.routeText}>Track Route</Text>
+                  <Text style={styles.routeText}>Google Maps</Text>
                 </TouchableOpacity>
               )}
             </View>

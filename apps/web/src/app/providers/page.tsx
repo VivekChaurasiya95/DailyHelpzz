@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Compass, MapPin, Phone, Search } from "lucide-react";
 import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+import OlaMap from "@/components/OlaMap";
 
 interface Provider {
   id: string;
@@ -102,6 +103,8 @@ export default function ProvidersPage() {
           ))}
         </div>
       </div>
+
+      {!loading && !error && providers.length > 0 && <OlaMap places={providers} />}
 
       {loading ? (
         <div className="h-40 rounded-2xl bg-white border border-[#e4dfd5] animate-pulse" />

@@ -85,6 +85,20 @@ NEXT_PUBLIC_API_BASE_URL="http://localhost:3001"
 PORT=3001
 ```
 
+### Ola Maps
+
+Set `EXPO_PUBLIC_OLA_MAPS_API_KEY` in `apps/mobile/.env.local` and
+`NEXT_PUBLIC_OLA_MAPS_API_KEY` in `apps/web/.env.local`, then restart the dev servers.
+These client keys are included in the app bundle; configure appropriate restrictions
+and quotas in the Ola Maps console. Never commit local environment files.
+
+Nearby Services, the web provider directory, and selected-provider previews render
+Ola vector tiles with MapLibre GL JS. Android/iOS use an Expo-compatible WebView;
+Expo web and Next.js use an isolated iframe. The pinned MapLibre runtime loads from
+unpkg and requires an internet connection and WebGL. Provider pins use seeded demo
+coordinates. Nearby Services labels the demo home fallback when GPS is unavailable.
+Directions buttons continue to open Google Maps externally.
+
 ### 3. Start PostgreSQL, Run Migrations & Seed Demo Data
 
 ```powershell

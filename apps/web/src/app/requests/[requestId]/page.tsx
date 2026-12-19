@@ -1,5 +1,6 @@
 "use client";
 
+import OlaMap from "@/components/OlaMap";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -8,7 +9,6 @@ import {
   CheckCircle2,
   Clock,
   Info,
-  MapPin,
   Printer,
   Share2,
   ShieldCheck,
@@ -676,30 +676,7 @@ export default function RequestDetailPage() {
                     if (!selected || selected.latitude == null || selected.longitude == null) {
                       return null;
                     }
-                    return (
-                      <div className="rounded-xl border border-[#d6ebe2] bg-white p-3 flex items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-[#eaf4f0] text-[#1b6b52] flex items-center justify-center shrink-0">
-                            <MapPin className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <p className="font-medium text-[#1c2421]">
-                              Demo Map Preview — {selected.name}
-                            </p>
-                            <p className="text-[#55625d]">
-                              {selected.addressLabel} · Sample coords:{" "}
-                              <span className="font-mono">
-                                {selected.latitude.toFixed(4)},{" "}
-                                {selected.longitude.toFixed(4)}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-                        <span className="shrink-0 text-[10px] font-medium bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
-                          Mock location
-                        </span>
-                      </div>
-                    );
+                    return <OlaMap places={[selected]} />;
                   })()}
                 </div>
               )}

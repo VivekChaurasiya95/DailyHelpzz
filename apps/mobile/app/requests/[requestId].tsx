@@ -1,3 +1,4 @@
+import OlaMap from "@/components/OlaMap";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,7 +18,6 @@ import {
   CheckCircle2,
   Clock,
   Info,
-  MapPin,
   MessageSquare,
   Navigation,
   Phone,
@@ -524,31 +524,7 @@ export default function RequestDetailScreen() {
                     if (!selected || selected.latitude == null || selected.longitude == null) {
                       return null;
                     }
-                    return (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 10,
-                          backgroundColor: COLORS.surface,
-                          borderRadius: 12,
-                          borderWidth: 1,
-                          borderColor: COLORS.borderTint,
-                          padding: 10,
-                        }}
-                      >
-                        <MapPin size={16} color={COLORS.primary} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 12, fontWeight: "600", color: COLORS.ink }}>
-                            Demo Map Preview — {selected.name}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: COLORS.inkMuted }}>
-                            Sample coords: {selected.latitude.toFixed(4)},{" "}
-                            {selected.longitude.toFixed(4)}
-                          </Text>
-                        </View>
-                      </View>
-                    );
+                    return <OlaMap places={[selected]} />;
                   })()}
                 </View>
               )}

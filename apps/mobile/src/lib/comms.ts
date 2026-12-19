@@ -8,12 +8,6 @@ export interface GpsCoords {
   source: "device-gps" | "browser-geolocation" | "demo-house-fallback";
 }
 
-// Placeholder for Google Maps API key (used when embedded Maps SDK is enabled)
-export const GOOGLE_MAPS_API_KEY_PLACEHOLDER =
-  (
-    globalThis as { process?: { env?: Record<string, string | undefined> } }
-  ).process?.env?.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
-
 export const DEMO_HOUSE_COORDS: GpsCoords = {
   lat: 28.6139,
   lng: 77.209,

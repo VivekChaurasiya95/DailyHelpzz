@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Send } from "lucide-react";
 import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
@@ -14,6 +14,12 @@ const CATEGORIES = [
 ] as const;
 
 export default function NewRequestPage() {
+  return <Suspense fallback={<p role="status">Loading request form...</p>}>
+    <NewRequestForm />
+  </Suspense>;
+}
+
+function NewRequestForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { persona } = usePersona();
