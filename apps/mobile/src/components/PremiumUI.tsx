@@ -16,6 +16,7 @@ import {
   Home,
   LogIn,
   LogOut,
+  MapPin,
   Plus,
   ShieldAlert,
   User,
@@ -399,6 +400,18 @@ export function FloatingTabBar({
           </View>
         </Pressable>
 
+        {renderTabButton("nearby", "Map", (active) => (
+          <View style={{ alignItems: "center", gap: 2 }}>
+            <MapPin
+              size={20}
+              color={active ? COLORS.ink : COLORS.inkMuted}
+              strokeWidth={active ? 2 : ICON_STROKE}
+            />
+            <Text style={{ fontSize: 10, color: active ? COLORS.ink : COLORS.inkMuted }}>
+              Map
+            </Text>
+          </View>
+        ))}
         {renderTabButton("activity", "Activity", (active) => (
           <Bell
             size={20}
