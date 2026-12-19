@@ -42,10 +42,13 @@ app.setErrorHandler((error, _req, reply) => {
   }
 
   if (error instanceof ZodError) {
+    const firstIssue = error.issues[0];
+    const field = firstIssue?.path?.join(".") || "input";
+    const detail = firstIssue?.message ?? "Request validation failed.";
     return reply.status(400).send({
       error: {
         code: "VALIDATION_ERROR",
-        message: "Request validation failed.",
+        message: `${field}: ${detail}`,
         details: error.flatten(),
       },
     });

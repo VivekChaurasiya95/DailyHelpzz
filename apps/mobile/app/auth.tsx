@@ -55,6 +55,36 @@ export default function AuthScreen() {
 
   const handleSubmit = async () => {
     setError(null);
+
+    if (!email.trim().includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+    if (mode === "SIGNUP") {
+      if (role === "FAMILY_USER" && displayName.trim().length < 2) {
+        setError("Please enter your full name (at least 2 characters).");
+        return;
+      }
+      if (role === "SERVICE_PROVIDER") {
+        if (providerName.trim().length < 2) {
+          setError("Please enter your provider or business name.");
+          return;
+        }
+        if (phoneLabel.trim().length < 5) {
+          setError("Please enter a valid contact phone number.");
+          return;
+        }
+        if (addressLabel.trim().length < 3) {
+          setError("Please enter your service address.");
+          return;
+        }
+      }
+    }
+
     setBusy(true);
     safeHaptic();
 
