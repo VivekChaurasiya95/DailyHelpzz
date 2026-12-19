@@ -18,10 +18,19 @@ import {
   Clock,
   Info,
   MapPin,
+  MessageSquare,
+  Navigation,
+  Phone,
   ShieldCheck,
   XCircle,
 } from "lucide-react-native";
 import { apiFetch, usePersona } from "@/lib/api";
+import {
+  getCurrentGpsCoords,
+  openDeviceDialer,
+  openRouteToProvider,
+  sendDeviceSms,
+} from "@/lib/comms";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic, StatusPill } from "@/components/PremiumUI";
 
@@ -66,8 +75,18 @@ interface RequestDetail {
       preferredTimeWindow: string | null;
       needsTransport: boolean;
       externalReference: string | null;
+      smsSentAt: string | null;
+      smsConfirmedAt: string | null;
+      callInitiatedAt: string | null;
       assignedToUser: { displayName: string } | null;
-      selectedProvider: { name: string; isDemoData: boolean } | null;
+      selectedProvider: {
+        id: string;
+        name: string;
+        phoneLabel: string;
+        latitude: number | null;
+        longitude: number | null;
+        isDemoData: boolean;
+      } | null;
     }>;
     activityEvents: Array<{
       id: string;
@@ -650,9 +669,112 @@ export default function RequestDetailScreen() {
               </Text>
               {t.selectedProvider && (
                 <Text style={styles.meta}>
-                  Provider: {t.selectedProvider.name} (
-                  {t.selectedProvider.isDemoData ? "Demo data" : "Verified"})
+                  Provider: {t.selectedProvider.name} · {t.selectedProvider.phoneLabel}
                 </Text>
+              )}
+
+              {/* 404-Style SMS -> Confirm -> Call + Route Tracking */}
+              {t.selectedProvider && t.status !== "COMPLETED" && (
+                <View style={styles.commsBox}>
+                  <Text style={styles.label}>
+                    Provider Communication (SMS → Confirm → Call)
+                  </Text>
+                  <View style={styles.taskActions}>
+                    <TouchableOpacity
+                      disabled={busy}
+                      onPress={() =>
+                        runAction(async () => {
+                          await sendDeviceSms(
+                            t.selectedProvider!.phoneLabel,
+                            `DailyHelpz Booking (${request.requesterProfile.displayName}): ${request.normalizedSummary ?? request.originalMessage}. Window: ${t.preferredTimeWindow ?? "Flexible"}. Please reply YES to confirm.`
+                          );
+                          await apiFetch(
+                            `/api/coordination-tasks/${t.id}/sms-sent`,
+                            persona.id,
+                            { method: "POST", body: "{}" }
+                          );
+                        })
+                      }
+                      style={styles.secondaryBtn}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <MessageSquare size={12} color={COLORS.ink} />
+                        <Text style={styles.secondaryBtnText}>
+                          {t.smsSentAt ? "Resend SMS" : "1. Send SMS"}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      disabled={busy || Boolean(t.smsConfirmedAt)}
+                      onPress={() =>
+                        runAction(() =>
+                          apiFetch(
+                            `/api/coordination-tasks/${t.id}/confirm-sms`,
+                            persona.id,
+                            { method: "POST", body: "{}" }
+                          )
+                        )
+                      }
+                      style={[
+                        styles.secondaryBtn,
+                        t.smsConfirmedAt && { backgroundColor: COLORS.emeraldBg },
+                      ]}
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {t.smsConfirmedAt ? "2. SMS Confirmed ✓" : "2. Confirm SMS"}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      disabled={busy || !t.smsConfirmedAt}
+                      onPress={() =>
+                        runAction(async () => {
+                          await apiFetch(
+                            `/api/coordination-tasks/${t.id}/call`,
+                            persona.id,
+                            { method: "POST", body: "{}" }
+                          );
+                          await openDeviceDialer(t.selectedProvider!.phoneLabel);
+                        })
+                      }
+                      style={[
+                        styles.completeBtn,
+                        !t.smsConfirmedAt && { opacity: 0.45 },
+                      ]}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <Phone size={12} color="#FFFFFF" />
+                        <Text style={styles.completeBtnText}>
+                          {t.smsConfirmedAt ? "3. Call Provider" : "3. Call (Locked)"}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    {t.selectedProvider.latitude != null &&
+                      t.selectedProvider.longitude != null && (
+                        <TouchableOpacity
+                          onPress={async () => {
+                            safeHaptic();
+                            const origin = await getCurrentGpsCoords();
+                            await openRouteToProvider(
+                              origin,
+                              t.selectedProvider!.latitude!,
+                              t.selectedProvider!.longitude!
+                            );
+                          }}
+                          style={styles.secondaryBtn}
+                        >
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                            <Navigation size={12} color={COLORS.primary} />
+                            <Text style={[styles.secondaryBtnText, { color: COLORS.primary }]}>
+                              Track Route
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      )}
+                  </View>
+                </View>
               )}
               {t.status !== "COMPLETED" && (
                 <View style={styles.taskActions}>
@@ -909,6 +1031,13 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 12,
     gap: 6,
+  },
+  commsBox: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 12,
+    padding: 10,
+    gap: 4,
+    marginTop: 4,
   },
   taskActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
   secondaryBtn: {

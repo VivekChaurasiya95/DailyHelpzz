@@ -21,6 +21,7 @@ export const DEMO_USERS = {
   MEERA: "user_meera",
   AARAV: "user_aarav",
   PRIYA: "user_priya",
+  ROHAN: "user_rohan",
 } as const;
 
 export const DEMO_FAMILY_ID = "fam_sharma";
@@ -53,5 +54,6 @@ export const DEMO_MEMBER_FILTERS = [
   { label: "Meera Sharma", shortLabel: "Meera", value: DEMO_USERS.MEERA },
   { label: "Aarav Sharma", shortLabel: "Aarav", value: DEMO_USERS.AARAV },
   { label: "Priya Nair", shortLabel: "Priya", value: DEMO_USERS.PRIYA },
+  { label: "Rohan Sharma", shortLabel: "Rohan", value: DEMO_USERS.ROHAN },
 ] as const;
 

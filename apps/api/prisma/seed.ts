@@ -38,6 +38,16 @@ async function main() {
     },
   });
 
+  const rohan = await prisma.user.upsert({
+    where: { id: DEMO_USERS.ROHAN },
+    update: {},
+    create: {
+      id: DEMO_USERS.ROHAN,
+      displayName: "Rohan Sharma",
+      email: "rohan.sharma@demo.dailyhelpz.local",
+    },
+  });
+
   // 2. Family
   const family = await prisma.family.upsert({
     where: { id: DEMO_FAMILY_ID },
@@ -78,6 +88,17 @@ async function main() {
       familyId: family.id,
       userId: priya.id,
       role: "TRUSTED_CONTACT",
+      status: "ACTIVE",
+    },
+  });
+
+  await prisma.familyMembership.upsert({
+    where: { familyId_userId: { familyId: family.id, userId: rohan.id } },
+    update: {},
+    create: {
+      familyId: family.id,
+      userId: rohan.id,
+      role: "MEMBER",
       status: "ACTIVE",
     },
   });
@@ -130,9 +151,53 @@ async function main() {
       displayName: "Priya Nair",
       relationshipLabel: "Trusted Neighbor",
       preferredContactMethod: "SMS / In-app alert",
-      emergencyContactPhone: "+1-555-0103 (Demo)",
+      emergencyContactPhone: "+91-98100-00103",
     },
   });
+
+  const rohanProfile = await prisma.memberProfile.upsert({
+    where: { id: "prof_rohan" },
+    update: {},
+    create: {
+      id: "prof_rohan",
+      familyId: family.id,
+      userId: rohan.id,
+      displayName: "Rohan Sharma",
+      relationshipLabel: "Adult Child (Member)",
+      preferredContactMethod: "SMS / Phone call",
+      assistanceNotes: "Handles household repairs and evening errands.",
+      preferredTimeWindow: "6:00 PM - 8:30 PM",
+      emergencyContactPhone: "+91-98100-00104",
+    },
+  });
+
+  // Ensure Rohan has CONTACT_COORDINATION so he can also book services
+  const rohanConsents = await prisma.consentGrant.count({
+    where: { familyId: family.id, subjectProfileId: rohanProfile.id },
+  });
+  if (rohanConsents === 0) {
+    await prisma.consentGrant.createMany({
+      data: [
+        {
+          familyId: family.id,
+          subjectProfileId: rohanProfile.id,
+          granteeUserId: aarav.id,
+          scope: "CONTACT_COORDINATION",
+          purpose:
+            "Allow DailyHelpz to coordinate household and transport requests for Rohan.",
+          status: "GRANTED",
+        },
+        {
+          familyId: family.id,
+          subjectProfileId: rohanProfile.id,
+          granteeUserId: aarav.id,
+          scope: "ASSISTANCE_NOTES",
+          purpose: "Allow planner to read Rohan's evening scheduling preference.",
+          status: "GRANTED",
+        },
+      ],
+    });
+  }
 
   // 5. Scoped Consent Grants for Meera -> Aarav
   const existingConsents = await prisma.consentGrant.count({
@@ -174,40 +239,59 @@ async function main() {
     });
   }
 
-  // 6. Seeded Demo Providers (clearly marked isDemoData: true)
+  // 6. Seeded 4 Service-Tagged Provider Contacts
+  await prisma.provider.deleteMany({
+    where: { id: "prov_harbor_care", tasks: { none: {} } },
+  });
+
   const demoProviders = [
     {
       id: "prov_greenwood_clinic",
       name: "Greenwood Community Clinic",
       category: "MEDICAL_VISIT_COORDINATION",
-      addressLabel: "142 Oakridge Ave, Suite 100 (Demo Address)",
-      phoneLabel: "+1-555-0142 (Demo)",
-      latitude: 37.7749,
-      longitude: -122.4194,
-      isDemoData: true,
-      availabilityLabel: "Demo data — Morning slots typically available",
-    },
-    {
-      id: "prov_harbor_care",
-      name: "Harbor Senior Care Center",
-      category: "MEDICAL_VISIT_COORDINATION",
-      addressLabel: "88 Harbor Blvd, Ground Floor (Demo Address)",
-      phoneLabel: "+1-555-0188 (Demo)",
-      latitude: 37.779,
-      longitude: -122.415,
-      isDemoData: true,
-      availabilityLabel: "Demo data — Step-free entrance",
+      serviceTag: "Medical & Clinic",
+      addressLabel: "142 Oakridge Ave, Sector 14",
+      phoneLabel: "+919589062061",
+      latitude: 28.6139,
+      longitude: 77.209,
+      isDemoData: false,
+      availabilityLabel: "Morning & afternoon slots · SMS booking",
     },
     {
       id: "prov_care_ride",
-      name: "CareRide Community Transport",
+      name: "CareRide Mobility Partner",
       category: "TRANSPORT_ASSISTANCE",
-      addressLabel: "Local Mobility Partner (Demo)",
-      phoneLabel: "+1-555-0199 (Demo)",
-      latitude: 37.771,
-      longitude: -122.422,
-      isDemoData: true,
-      availabilityLabel: "Demo data — Advance booking required",
+      serviceTag: "Transport & Rides",
+      addressLabel: "Metro Gate 2 Stand, Sector 12",
+      phoneLabel: "+917389979488",
+      latitude: 28.6165,
+      longitude: 77.212,
+      isDemoData: false,
+      availabilityLabel: "Pickup within 15 mins · SMS + Call",
+    },
+    {
+      id: "prov_home_assist",
+      name: "HomeAssist Household Care",
+      category: "HOUSEHOLD_HELP",
+      serviceTag: "Household & Repairs",
+      addressLabel: "24 Market Lane, Block B",
+      phoneLabel: "+919039750460",
+      latitude: 28.6115,
+      longitude: 77.2055,
+      isDemoData: false,
+      availabilityLabel: "Plumbing, electrical & home help",
+    },
+    {
+      id: "prov_rapid_aid",
+      name: "RapidAid Urgent Support",
+      category: "URGENT_CONCERN",
+      serviceTag: "Urgent & Emergency",
+      addressLabel: "City Care Hub, Ring Road",
+      phoneLabel: "+919424316742",
+      latitude: 28.618,
+      longitude: 77.215,
+      isDemoData: false,
+      availabilityLabel: "24/7 Urgent response contact",
     },
   ];
 

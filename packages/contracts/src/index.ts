@@ -89,6 +89,9 @@ export const EventTypeSchema = z.enum([
   "TASK_CLAIMED",
   "TASK_REASSIGNED",
   "TASK_COMPLETED",
+  "SMS_SENT",
+  "SMS_CONFIRMED",
+  "CALL_INITIATED",
   "NOTIFICATION_SENT",
   "CONSENT_GRANTED",
   "CONSENT_REVOKED",
@@ -191,6 +194,14 @@ export const CreateRoutineCheckInInputSchema = z.object({
 });
 export type CreateRoutineCheckInInput = z.infer<
   typeof CreateRoutineCheckInInputSchema
+>;
+
+export const UpdateProviderContactSchema = z.object({
+  phoneLabel: z.string().trim().min(5).max(40),
+  addressLabel: z.string().trim().min(3).max(200).optional(),
+});
+export type UpdateProviderContactInput = z.infer<
+  typeof UpdateProviderContactSchema
 >;
 
 export const SimulateEmergencyInputSchema = z.object({

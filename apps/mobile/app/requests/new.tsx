@@ -31,9 +31,10 @@ const CATEGORIES = [
 ] as const;
 
 const REQUESTERS = [
-  { id: "prof_meera", label: "Meera" },
-  { id: "prof_aarav", label: "Aarav" },
-  { id: "prof_priya", label: "Priya" },
+  { id: "prof_meera", label: "Meera (Parent)" },
+  { id: "prof_aarav", label: "Aarav (Coordinator)" },
+  { id: "prof_priya", label: "Priya (Neighbor)" },
+  { id: "prof_rohan", label: "Rohan (Sibling)" }
 ];
 
 export default function NewRequestScreen() {

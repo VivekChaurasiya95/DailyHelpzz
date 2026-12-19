@@ -44,6 +44,12 @@ export default function EmergencyDemoScreen() {
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
+    if (!confirmed) {
+      setError(
+        "Please enable the confirmation switch above before running the simulation."
+      );
+      return;
+    }
     safeHaptic();
     setBusy(true);
     setError(null);

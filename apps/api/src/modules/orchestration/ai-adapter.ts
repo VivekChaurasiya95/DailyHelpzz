@@ -18,6 +18,83 @@ export interface AiPlanAdapter {
   generatePlan(input: PlanGenerationInput): Promise<AssistancePlanOutput>;
 }
 
+export const SERVICE_PRESET_QUESTIONS: Record<RequestCategory, string[]> = {
+  MEDICAL_VISIT_COORDINATION: [
+    "Preset (Medical): Which preferred time window and doctor/clinic type should we book?",
+    "Preset (Medical): Will you need step-free access or a family companion for the visit?",
+  ],
+  TRANSPORT_ASSISTANCE: [
+    "Preset (Transport): What are the exact pickup address, destination, and pickup time?",
+    "Preset (Transport): Is this a one-way ride or a round-trip with waiting time?",
+  ],
+  HOUSEHOLD_HELP: [
+    "Preset (Household): What specific task or repair is needed, and which day/time works for home access?",
+    "Preset (Household): Will a family member be home to greet the helper, or should we coordinate entry?",
+  ],
+  URGENT_CONCERN: [
+    "Preset (Urgent): Is anyone in immediate danger? If yes, call local emergency services (112 / 911) right away.",
+    "Preset (Urgent): Should we alert the rapid-support contact and family coordinator with your current status?",
+  ],
+  GENERAL_ASSISTANCE: [
+    "Preset: When would you like this assistance arranged, and who should be notified?",
+  ],
+};
+
+function buildReasonedFollowUps(
+  intent: RequestCategory,
+  msg: string,
+  input: PlanGenerationInput
+): string[] {
+  const presets = SERVICE_PRESET_QUESTIONS[intent] ?? [];
+  const hasNotes = Boolean(input.consentedAssistanceNotes);
+  let followUp: string;
+
+  switch (intent) {
+    case "MEDICAL_VISIT_COORDINATION":
+      if (/\b(tomorrow|morning|evening|today)\b/.test(msg)) {
+        followUp = hasNotes
+          ? `AI Follow-up (reasoned from your timing & consented notes): Should we lock in ${input.consentedAssistanceNotes} and confirm if transport is also needed?`
+          : "AI Follow-up (reasoned from your timing mention): Would you like us to confirm an exact morning or afternoon slot via SMS with Greenwood Community Clinic?";
+      } else {
+        followUp =
+          "AI Follow-up (reasoned from your clinic query): Are there any mobility/accessibility preferences or prescription pickups to include in the booking SMS?";
+      }
+      break;
+
+    case "TRANSPORT_ASSISTANCE":
+      if (/\b(hospital|clinic|doctor|airport|station)\b/.test(msg)) {
+        followUp =
+          "AI Follow-up (reasoned from destination): Since this involves a scheduled stop, should CareRide wait for the return trip too?";
+      } else {
+        followUp =
+          "AI Follow-up (reasoned from your ride query): How many passengers are traveling, and do you need trunk space or assistance boarding?";
+      }
+      break;
+
+    case "HOUSEHOLD_HELP":
+      if (/\b(plumb|leak|pipe|electric|wire|ac|fridge|repair)\b/.test(msg)) {
+        followUp =
+          "AI Follow-up (reasoned from repair details): Can you briefly describe the issue so HomeAssist brings the right tools/parts on the first visit?";
+      } else {
+        followUp =
+          "AI Follow-up (reasoned from household query): Are there any supplies to pick up beforehand or recurring preferences to note?";
+      }
+      break;
+
+    case "URGENT_CONCERN":
+      followUp =
+        "AI Follow-up (reasoned from urgent wording): Are you currently in a safe spot where RapidAid Urgent Support or a neighbor (Priya) can reach you by phone?";
+      break;
+
+    default:
+      followUp =
+        "AI Follow-up: Which of the 4 family service contacts (Medical, Transport, Household, or Urgent) best matches what you need?";
+      break;
+  }
+
+  return [...presets, followUp];
+}
+
 /**
  * Deterministic rule-based adapter used as the default/fallback so the
  * coordination workflow never breaks if an external LLM is unavailable.
@@ -37,54 +114,22 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
       );
 
     if (isUrgent) {
-      const isHousehold =
-      input.requestedCategory === "HOUSEHOLD_HELP" ||
-      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
-        msg
-      );
-
-    if (isHousehold) {
       return AssistancePlanOutputSchema.parse({
-        intent: "HOUSEHOLD_HELP",
-        summary: `Coordinate household assistance for ${input.requesterName}.`,
-        urgencyLabel: "NORMAL",
-        clarifyingQuestions: [
-          "Which day and time window works best for someone to help at home?",
-        ],
+        intent: "URGENT_CONCERN",
+        summary: `Urgent concern reported by ${input.requesterName}: review immediate safety guidance and confirm emergency contact notification.`,
+        urgencyLabel: "URGENT_REVIEW",
+        clarifyingQuestions: buildReasonedFollowUps("URGENT_CONCERN", msg, input),
         steps: [
           {
-            type: "CONFIRM_TIME_WINDOW",
-            title: "Confirm preferred home-visit window",
+            type: "SHOW_PROVIDER_OPTIONS",
+            title: "Review RapidAid Urgent Support contact",
             description:
-              "Confirm when household help is needed and any access instructions.",
+              "Select RapidAid Urgent Support (+919424316742) or a family contact for SMS/Call escalation.",
             requiresApproval: false,
           },
           {
             type: "NOTIFY_FAMILY_COORDINATOR",
-            title: "Notify family coordinator or trusted contact",
-            description:
-              "Share the approved household help request so a family member or trusted neighbor can claim it.",
-            requiresApproval: true,
-            requiredConsentScope: "CONTACT_COORDINATION",
-          },
-        ],
-        contextUsed: this.buildContextUsed(input),
-        safetyNote:
-          "No external service is contacted until a family member explicitly approves the plan.",
-      });
-    }
-
-    return AssistancePlanOutputSchema.parse({
-        intent: "URGENT_CONCERN",
-        summary: `Urgent concern reported by ${input.requesterName}: review immediate safety guidance and confirm emergency contact notification.`,
-        urgencyLabel: "URGENT_REVIEW",
-        clarifyingQuestions: [
-          "Is anyone in immediate physical danger right now? If yes, contact local emergency services directly.",
-        ],
-        steps: [
-          {
-            type: "NOTIFY_FAMILY_COORDINATOR",
-            title: "Notify designated family coordinator (Demo)",
+            title: "Notify designated family coordinator",
             description:
               "Send an urgent in-app alert to the family coordinator after explicit confirmation.",
             requiresApproval: true,
@@ -105,58 +150,21 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
 
     if (isMedicalVisit) {
       const hasNotes = Boolean(input.consentedAssistanceNotes);
-      const isHousehold =
-      input.requestedCategory === "HOUSEHOLD_HELP" ||
-      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
-        msg
-      );
-
-    if (isHousehold) {
       return AssistancePlanOutputSchema.parse({
-        intent: "HOUSEHOLD_HELP",
-        summary: `Coordinate household assistance for ${input.requesterName}.`,
-        urgencyLabel: "NORMAL",
-        clarifyingQuestions: [
-          "Which day and time window works best for someone to help at home?",
-        ],
-        steps: [
-          {
-            type: "CONFIRM_TIME_WINDOW",
-            title: "Confirm preferred home-visit window",
-            description:
-              "Confirm when household help is needed and any access instructions.",
-            requiresApproval: false,
-          },
-          {
-            type: "NOTIFY_FAMILY_COORDINATOR",
-            title: "Notify family coordinator or trusted contact",
-            description:
-              "Share the approved household help request so a family member or trusted neighbor can claim it.",
-            requiresApproval: true,
-            requiredConsentScope: "CONTACT_COORDINATION",
-          },
-        ],
-        contextUsed: this.buildContextUsed(input),
-        safetyNote:
-          "No external service is contacted until a family member explicitly approves the plan.",
-      });
-    }
-
-    return AssistancePlanOutputSchema.parse({
         intent: "MEDICAL_VISIT_COORDINATION",
         summary: `Help arrange a non-emergency clinic visit for ${input.requesterName}.`,
         urgencyLabel: "NORMAL",
-        clarifyingQuestions: [
-          hasNotes
-            ? "Does a morning window (9:00 AM - 11:30 AM) still work for this visit?"
-            : "What time window works best for the clinic visit?",
-        ],
+        clarifyingQuestions: buildReasonedFollowUps(
+          "MEDICAL_VISIT_COORDINATION",
+          msg,
+          input
+        ),
         steps: [
           {
             type: "SHOW_PROVIDER_OPTIONS",
-            title: "Review sample nearby clinics (Demo data)",
+            title: "Review Medical & Clinic contact",
             description:
-              "Present seeded clinic options matching accessibility preferences for review.",
+              "Select Greenwood Community Clinic (+919589062061) to send booking SMS and unlock call.",
             requiresApproval: false,
           },
           {
@@ -186,9 +194,9 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
             ? [
                 {
                   type: "SHARE_SUMMARY_WITH_PROVIDER" as const,
-                  title: "Share non-medical visit summary with selected clinic (Demo)",
+                  title: "Share non-medical visit summary with selected clinic",
                   description:
-                    "Send only approved scheduling and accessibility preferences to the selected demo clinic.",
+                    "Send only approved scheduling and accessibility preferences to the selected clinic.",
                   requiresApproval: true,
                   requiredConsentScope: "PROVIDER_SUMMARY_SHARE" as const,
                 },
@@ -206,54 +214,21 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
       /\b(ride|cab|taxi|transport|drive|pickup|drop)\b/.test(msg);
 
     if (isTransport) {
-      const isHousehold =
-      input.requestedCategory === "HOUSEHOLD_HELP" ||
-      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
-        msg
-      );
-
-    if (isHousehold) {
       return AssistancePlanOutputSchema.parse({
-        intent: "HOUSEHOLD_HELP",
-        summary: `Coordinate household assistance for ${input.requesterName}.`,
-        urgencyLabel: "NORMAL",
-        clarifyingQuestions: [
-          "Which day and time window works best for someone to help at home?",
-        ],
-        steps: [
-          {
-            type: "CONFIRM_TIME_WINDOW",
-            title: "Confirm preferred home-visit window",
-            description:
-              "Confirm when household help is needed and any access instructions.",
-            requiresApproval: false,
-          },
-          {
-            type: "NOTIFY_FAMILY_COORDINATOR",
-            title: "Notify family coordinator or trusted contact",
-            description:
-              "Share the approved household help request so a family member or trusted neighbor can claim it.",
-            requiresApproval: true,
-            requiredConsentScope: "CONTACT_COORDINATION",
-          },
-        ],
-        contextUsed: this.buildContextUsed(input),
-        safetyNote:
-          "No external service is contacted until a family member explicitly approves the plan.",
-      });
-    }
-
-    return AssistancePlanOutputSchema.parse({
         intent: "TRANSPORT_ASSISTANCE",
         summary: `Coordinate local transport assistance for ${input.requesterName}.`,
         urgencyLabel: "NORMAL",
-        clarifyingQuestions: ["What pickup time and destination are needed?"],
+        clarifyingQuestions: buildReasonedFollowUps(
+          "TRANSPORT_ASSISTANCE",
+          msg,
+          input
+        ),
         steps: [
           {
             type: "SHOW_PROVIDER_OPTIONS",
-            title: "Review sample transport options (Demo data)",
+            title: "Review Transport & Rides contact",
             description:
-              "Show seeded community transport partners for family review.",
+              "Select CareRide Mobility Partner (+917389979488) for SMS booking & GPS route tracking.",
             requiresApproval: false,
           },
           {
@@ -267,7 +242,7 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
         ],
         contextUsed: this.buildContextUsed(input),
         safetyNote:
-          "Sample transport options are demo data. Approval is required before notifying a coordinator.",
+          "Approval is required before notifying a coordinator or sending booking SMS.",
       });
     }
 
@@ -282,10 +257,19 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
         intent: "HOUSEHOLD_HELP",
         summary: `Coordinate household assistance for ${input.requesterName}.`,
         urgencyLabel: "NORMAL",
-        clarifyingQuestions: [
-          "Which day and time window works best for someone to help at home?",
-        ],
+        clarifyingQuestions: buildReasonedFollowUps(
+          "HOUSEHOLD_HELP",
+          msg,
+          input
+        ),
         steps: [
+          {
+            type: "SHOW_PROVIDER_OPTIONS",
+            title: "Review Household & Repairs contact",
+            description:
+              "Select HomeAssist Household Care (+919039750460) for SMS booking & home visit coordination.",
+            requiresApproval: false,
+          },
           {
             type: "CONFIRM_TIME_WINDOW",
             title: "Confirm preferred home-visit window",
@@ -312,10 +296,19 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
       intent: input.requestedCategory ?? "GENERAL_ASSISTANCE",
       summary: `Coordinate family assistance for ${input.requesterName}.`,
       urgencyLabel: "NORMAL",
-      clarifyingQuestions: [
-        "When would you like this assistance arranged?",
-      ],
+      clarifyingQuestions: buildReasonedFollowUps(
+        input.requestedCategory ?? "GENERAL_ASSISTANCE",
+        msg,
+        input
+      ),
       steps: [
+        {
+          type: "SHOW_PROVIDER_OPTIONS",
+          title: "Select a family service contact",
+          description:
+            "Choose from Medical, Transport, Household, or Urgent support contacts.",
+          requiresApproval: false,
+        },
         {
           type: "CONFIRM_TIME_WINDOW",
           title: "Confirm timing and details",
@@ -352,6 +345,7 @@ const SYSTEM_PROMPT = [
   "Allowed intent: MEDICAL_VISIT_COORDINATION, TRANSPORT_ASSISTANCE, HOUSEHOLD_HELP, URGENT_CONCERN, GENERAL_ASSISTANCE.",
   "Allowed urgencyLabel: LOW, NORMAL, ELEVATED, URGENT_REVIEW.",
   "Allowed step types: SHOW_PROVIDER_OPTIONS, CONFIRM_TIME_WINDOW, ASK_TRANSPORT_NEED, NOTIFY_FAMILY_COORDINATOR, SHARE_SUMMARY_WITH_PROVIDER.",
+  "Include preset service questions AND at least 1 AI-reasoned follow-up question tailored to the user's query in clarifyingQuestions.",
   "Never diagnose medical conditions or claim emergency dispatch. Always set requiresApproval=true on NOTIFY_FAMILY_COORDINATOR and SHARE_SUMMARY_WITH_PROVIDER.",
 ].join(" ");
 
@@ -487,4 +481,3 @@ export function createAiPlanAdapter(): AiPlanAdapter {
 
   return new DeterministicFallbackAdapter();
 }
-
