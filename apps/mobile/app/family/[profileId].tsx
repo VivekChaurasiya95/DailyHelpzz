@@ -272,13 +272,13 @@ export default function MemberDetailScreen() {
 
         <View style={styles.divider} />
 
-        <Text style={styles.sectionLabel}>CONSENTED CARE CONTEXT</Text>
+        <Text style={styles.sectionLabel}>Consented care context</Text>
         {hasContext ? (
           <View style={styles.contextBox}>
             {profile.preferredClinicLabel && (
               <Text style={styles.contextText}>
                 Preferred clinic:{" "}
-                <Text style={{ fontWeight: "700" }}>
+                <Text style={{ fontWeight: "600" }}>
                   {profile.preferredClinicLabel}
                 </Text>
               </Text>
@@ -286,7 +286,7 @@ export default function MemberDetailScreen() {
             {profile.preferredTimeWindow && (
               <Text style={styles.contextText}>
                 Preferred window:{" "}
-                <Text style={{ fontWeight: "700" }}>
+                <Text style={{ fontWeight: "600" }}>
                   {profile.preferredTimeWindow}
                 </Text>
               </Text>
@@ -294,7 +294,7 @@ export default function MemberDetailScreen() {
             {profile.accessibilityNeeds && (
               <Text style={styles.contextText}>
                 Accessibility:{" "}
-                <Text style={{ fontWeight: "700" }}>
+                <Text style={{ fontWeight: "600" }}>
                   {profile.accessibilityNeeds}
                 </Text>
               </Text>
@@ -436,39 +436,38 @@ export default function MemberDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 40 },
+  container: { padding: 20, gap: 16, paddingBottom: 40 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
-    gap: 10,
+    padding: 20,
+    gap: 12,
     ...CARD_SHADOW,
   },
-  name: { fontSize: 20, fontWeight: "700", color: COLORS.ink },
+  name: { fontSize: 20, lineHeight: 26, fontWeight: "600", color: COLORS.ink, letterSpacing: -0.3 },
   sub: { fontSize: 13, color: COLORS.inkMuted },
-  divider: { height: 1, backgroundColor: "#F1EDE4", marginVertical: 4 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.border, marginVertical: 4 },
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "500",
     color: COLORS.inkMuted,
-    letterSpacing: 0.6,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: COLORS.ink },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: "600", color: COLORS.ink },
   contextBox: {
     backgroundColor: COLORS.surfaceTint,
-    borderRadius: 14,
-    padding: 14,
-    gap: 6,
+    borderRadius: 12,
+    padding: 16,
+    gap: 8,
   },
   contextText: { fontSize: 13, color: COLORS.ink },
   notesText: {
     fontSize: 12,
     color: COLORS.inkSecondary,
-    paddingTop: 6,
-    borderTopWidth: 1,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.borderTint,
   },
   hiddenBox: {
@@ -479,60 +478,61 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
   },
-  hiddenText: { flex: 1, fontSize: 12, color: COLORS.amberInk, fontWeight: "600" },
+  hiddenText: { flex: 1, fontSize: 12, color: COLORS.amberInk, fontWeight: "500" },
   scopeCard: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 16,
     gap: 8,
+    backgroundColor: COLORS.bg,
   },
   rowBetween: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  scopeName: { fontSize: 12, fontWeight: "700", color: COLORS.ink },
-  scopePurpose: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 },
+  scopeName: { fontSize: 12, fontWeight: "600", color: COLORS.ink },
+  scopePurpose: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 18 },
   revokeBtn: {
     backgroundColor: COLORS.roseBg,
-    borderRadius: 10,
-    paddingVertical: 9,
+    borderRadius: 12,
+    paddingVertical: 12,
     alignItems: "center",
   },
-  revokeBtnText: { fontSize: 12, fontWeight: "700", color: COLORS.roseInk },
+  revokeBtnText: { fontSize: 12, fontWeight: "500", color: COLORS.roseInk },
   grantBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 10,
-    paddingVertical: 9,
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: 12,
+    paddingVertical: 12,
     alignItems: "center",
   },
-  grantBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  grantBtnText: { fontSize: 12, fontWeight: "500", color: COLORS.inkOnDark },
   editBtn: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: COLORS.surfaceMuted,
+    paddingVertical: 8,
+    backgroundColor: COLORS.surface,
   },
-  editBtnText: { fontSize: 12, fontWeight: "600", color: COLORS.ink },
+  editBtnText: { fontSize: 12, fontWeight: "500", color: COLORS.ink },
   editBox: {
-    marginTop: 6,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#F1EDE4",
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
     gap: 8,
   },
-  inputLabel: { fontSize: 11, fontWeight: "600", color: COLORS.inkMuted },
+  inputLabel: { fontSize: 12, fontWeight: "500", color: COLORS.inkMuted },
   input: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 10,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 13,
+    fontSize: 14,
     color: COLORS.ink,
   },
 });

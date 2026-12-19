@@ -14,29 +14,35 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: COLORS.bg },
             headerShadowVisible: false,
             headerTintColor: COLORS.ink,
+            headerTitleStyle: { fontWeight: "600", fontSize: 16 },
             contentStyle: { backgroundColor: COLORS.bg },
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
             name="requests/new"
-            options={{ title: "Request Assistance", presentation: "modal" }}
+            options={{
+              title: "New request",
+              presentation: "modal",
+            }}
           />
           <Stack.Screen
             name="requests/[requestId]"
-            options={{ title: "Plan & Coordination" }}
+            options={{ title: "Plan & timeline" }}
           />
           <Stack.Screen
             name="family/[profileId]"
-            options={{ title: "Member & Consents" }}
+            options={{ title: "Member & consents" }}
           />
           <Stack.Screen
             name="emergency-demo"
-            options={{ title: "Urgent Demo", presentation: "modal" }}
+            options={{
+              title: "Urgent demo",
+              presentation: "modal",
+            }}
           />
         </Stack>
       </PersonaProvider>
     </SafeAreaProvider>
   );
 }
-

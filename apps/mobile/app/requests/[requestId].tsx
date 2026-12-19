@@ -222,10 +222,10 @@ export default function RequestDetailScreen() {
                         borderRadius: 999,
                         backgroundColor:
                           isNegative && idx === activeIdx
-                            ? "#F87171"
+                            ? COLORS.roseDot
                             : done
-                            ? COLORS.primary
-                            : "#E8E3D9",
+                            ? COLORS.surfaceDark
+                            : COLORS.border,
                       }}
                     />
                     <Text
@@ -334,7 +334,7 @@ export default function RequestDetailScreen() {
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <AlertTriangle size={16} color={COLORS.amberInk} />
-            <Text style={{ fontSize: 13, fontWeight: "700", color: COLORS.amberInk }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: COLORS.amberInk }}>
               Urgent Safety Guidance
             </Text>
           </View>
@@ -352,8 +352,8 @@ export default function RequestDetailScreen() {
               paddingVertical: 7,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
-              Open Urgent Demo (404Error)
+            <Text style={{ fontSize: 12, fontWeight: "600", color: COLORS.inkOnDark }}>
+              Open urgent demo
             </Text>
           </TouchableOpacity>
         </View>
@@ -394,7 +394,7 @@ export default function RequestDetailScreen() {
                 gap: 6,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.amberInk }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: COLORS.amberInk }}>
                 Clarifying questions
               </Text>
               {plan.clarifyingQuestions.map((q, idx) => (
@@ -432,7 +432,7 @@ export default function RequestDetailScreen() {
                       { alignSelf: "flex-start", backgroundColor: COLORS.amberInk },
                     ]}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: COLORS.inkOnDark }}>
                       Answer &amp; Re-run Plan
                     </Text>
                   </TouchableOpacity>
@@ -520,7 +520,7 @@ export default function RequestDetailScreen() {
                       >
                         <MapPin size={16} color={COLORS.primary} />
                         <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.ink }}>
+                          <Text style={{ fontSize: 12, fontWeight: "600", color: COLORS.ink }}>
                             Demo Map Preview — {selected.name}
                           </Text>
                           <Text style={{ fontSize: 11, color: COLORS.inkMuted }}>
@@ -546,7 +546,8 @@ export default function RequestDetailScreen() {
                 <Switch
                   value={needsTransport}
                   onValueChange={setNeedsTransport}
-                  trackColor={{ true: COLORS.primary }}
+                  trackColor={{ false: COLORS.borderStrong, true: COLORS.surfaceDark }}
+                  thumbColor={COLORS.surface}
                 />
               </View>
 
@@ -558,7 +559,8 @@ export default function RequestDetailScreen() {
                   <Switch
                     value={shareSummaryWithProvider}
                     onValueChange={setShareSummaryWithProvider}
-                    trackColor={{ true: COLORS.primary }}
+                    trackColor={{ false: COLORS.borderStrong, true: COLORS.surfaceDark }}
+                    thumbColor={COLORS.surface}
                   />
                 </View>
               )}
@@ -576,7 +578,7 @@ export default function RequestDetailScreen() {
                       <Text
                         style={{
                           fontSize: 12,
-                          fontWeight: "700",
+                          fontWeight: "600",
                           color: COLORS.primary,
                         }}
                       >
@@ -605,7 +607,7 @@ export default function RequestDetailScreen() {
                   }
                   style={styles.approveBtn}
                 >
-                  <CheckCircle2 size={16} color="#FFFFFF" />
+                  <CheckCircle2 size={16} color={COLORS.inkOnDark} />
                   <Text style={styles.approveBtnText}>Approve &amp; Coordinate</Text>
                 </TouchableOpacity>
 
@@ -780,14 +782,14 @@ export default function RequestDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 40 },
+  container: { padding: 20, gap: 16, paddingBottom: 40 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
+    padding: 20,
     gap: 12,
     ...CARD_SHADOW,
   },
@@ -798,8 +800,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   meta: { fontSize: 12, color: COLORS.inkMuted },
-  title: { fontSize: 18, fontWeight: "700", color: COLORS.ink, lineHeight: 24 },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.ink },
+  title: { fontSize: 18, fontWeight: "600", color: COLORS.ink, lineHeight: 24, letterSpacing: -0.2 },
+  sectionTitle: { fontSize: 16, fontWeight: "600", color: COLORS.ink },
   quoteBox: {
     backgroundColor: COLORS.surfaceMuted,
     borderRadius: 12,
@@ -814,7 +816,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 4,
   },
-  contextTitle: { fontSize: 12, fontWeight: "700", color: COLORS.primary },
+  contextTitle: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
   contextItem: { fontSize: 12, color: COLORS.inkSecondary },
   stepCard: {
     flexDirection: "row",
@@ -825,7 +827,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 12,
   },
-  stepTitle: { fontSize: 13, fontWeight: "700", color: COLORS.ink },
+  stepTitle: { fontSize: 13, fontWeight: "600", color: COLORS.ink },
   stepDesc: { fontSize: 12, color: COLORS.inkSecondary, marginTop: 2 },
   safetyBox: {
     flexDirection: "row",
@@ -837,14 +839,14 @@ const styles = StyleSheet.create({
   },
   safetyText: { flex: 1, fontSize: 12, color: COLORS.blueInk },
   approvalBox: {
-    backgroundColor: "#F7FBF9",
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceDark,
     borderRadius: 16,
-    padding: 14,
-    gap: 10,
+    padding: 16,
+    gap: 12,
   },
-  approvalTitle: { fontSize: 14, fontWeight: "700", color: COLORS.ink },
+  approvalTitle: { fontSize: 14, fontWeight: "600", color: COLORS.ink },
   label: { fontSize: 12, fontWeight: "600", color: COLORS.ink },
   demoTag: {
     backgroundColor: COLORS.amberBg,
@@ -852,7 +854,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 6,
   },
-  demoTagText: { fontSize: 10, fontWeight: "700", color: COLORS.amberInk },
+  demoTagText: { fontSize: 10, fontWeight: "600", color: COLORS.amberInk },
   providerCard: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
@@ -862,10 +864,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   providerCardActive: {
-    borderColor: COLORS.primary,
+    borderColor: COLORS.surfaceDark,
     backgroundColor: COLORS.surfaceTint,
   },
-  providerName: { fontSize: 13, fontWeight: "700", color: COLORS.ink },
+  providerName: { fontSize: 13, fontWeight: "600", color: COLORS.ink },
   providerSub: { fontSize: 11, color: COLORS.inkMuted },
   providerAvail: { fontSize: 11, color: COLORS.primary, fontWeight: "600" },
   input: {
@@ -880,15 +882,15 @@ const styles = StyleSheet.create({
   },
   approveBtn: {
     flex: 1,
-    backgroundColor: COLORS.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: 14,
+    paddingVertical: 13,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
   },
-  approveBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  approveBtnText: { color: COLORS.inkOnDark, fontSize: 13, fontWeight: "600" },
   declineBtn: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
@@ -919,17 +921,17 @@ const styles = StyleSheet.create({
   },
   secondaryBtnText: { fontSize: 12, fontWeight: "600", color: COLORS.ink },
   completeBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
-  completeBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  completeBtnText: { fontSize: 12, fontWeight: "600", color: COLORS.inkOnDark },
   timelineRow: {
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "#F1EDE4",
-    gap: 2,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+    gap: 3,
   },
   timelineSummary: { fontSize: 13, color: COLORS.ink },
   errorBox: { backgroundColor: COLORS.roseBg, borderRadius: 12, padding: 12 },

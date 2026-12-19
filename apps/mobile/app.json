@@ -14,7 +14,7 @@
     "android": {
       "package": "com.dailyhelpz.app",
       "adaptiveIcon": {
-        "backgroundColor": "#155E4B"
+        "backgroundColor": "#1E1F21"
       }
     },
     "plugins": ["expo-router"],

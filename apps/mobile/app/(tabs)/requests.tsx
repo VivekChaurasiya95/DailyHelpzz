@@ -1,18 +1,28 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  TextInput,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { Plus } from "lucide-react-native";
+import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChevronRight, Plus, Search, X } from "lucide-react-native";
 import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
-import { CARD_SHADOW, COLORS } from "@/theme";
-import { safeHaptic, StatusPill } from "@/components/PremiumUI";
+import {
+  COLORS,
+  ICON_STROKE,
+  RADII,
+  SOFT_SHADOW,
+  SPACE,
+  TYPE,
+} from "@/theme";
+import { ScreenHeader, safeHaptic, StatusPill } from "@/components/PremiumUI";
 
 interface RequestItem {
   id: string;
@@ -26,16 +36,25 @@ interface RequestItem {
 
 const STATUS_FILTERS = [
   { label: "All", value: "ALL" },
-  { label: "Needs Approval", value: "AWAITING_APPROVAL" },
-  { label: "In Progress", value: "IN_PROGRESS" },
+  { label: "Needs review", value: "AWAITING_APPROVAL" },
+  { label: "In progress", value: "IN_PROGRESS" },
   { label: "Completed", value: "COMPLETED" },
 ];
+
+function formatCategory(cat: string): string {
+  return cat
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/^\w/, (c) => c.toUpperCase());
+}
 
 export default function RequestsTab() {
   const { persona } = usePersona();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,170 +79,269 @@ export default function RequestsTab() {
     void load();
   }, [load]);
 
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return requests.filter((req) => {
+      if (statusFilter !== "ALL" && req.status !== statusFilter) return false;
+      if (!q) return true;
+      return `${req.normalizedSummary ?? ""} ${req.originalMessage} ${req.category} ${req.requesterProfile.displayName}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [requests, statusFilter, query]);
+
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
-        />
-      }
-    >
-      <View style={styles.topRow}>
-        <View>
-          <Text style={styles.title}>Requests</Text>
-          <Text style={styles.sub}>Track every plan, approval &amp; task</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => {
-            safeHaptic();
-            router.push("/requests/new");
-          }}
-        >
-          <Plus size={16} color="#FFFFFF" />
-          <Text style={styles.addBtnText}>New</Text>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexDirection: "row", gap: 8, paddingBottom: 4 }}
-      >
-        {STATUS_FILTERS.map((f) => {
-          const active = statusFilter === f.value;
-          return (
-            <TouchableOpacity
-              key={f.value}
-              onPress={() => setStatusFilter(f.value)}
-              style={{
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: active ? COLORS.primary : COLORS.border,
-                backgroundColor: active ? COLORS.primary : COLORS.surface,
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "600",
-                  color: active ? "#FFFFFF" : COLORS.inkMuted,
-                }}
-              >
-                {f.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      {loading ? (
-        <ActivityIndicator color={COLORS.primary} style={{ marginTop: 24 }} />
-      ) : error ? (
-        <View style={styles.emptyCard}>
-          <Text style={{ fontSize: 13, color: COLORS.roseInk, marginBottom: 10 }}>
-            {error}
-          </Text>
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => {
-              setLoading(true);
-              void load();
-            }}
-          >
-            <Text style={styles.addBtnText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : requests.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.sub}>No assistance requests yet.</Text>
-        </View>
-      ) : (
-        requests
-          .filter(
-            (req) => statusFilter === "ALL" || req.status === statusFilter
-          )
-          .map((req) => (
-          <TouchableOpacity
-            key={req.id}
-            activeOpacity={0.85}
+    <View style={[styles.screen, { paddingTop: Math.max(insets.top, SPACE.sm) }]}>
+      <StatusBar style="dark" />
+      <ScreenHeader
+        eyebrow="Care coordination"
+        title="Requests"
+        rightSlot={
+          <Pressable
             onPress={() => {
               safeHaptic();
-              router.push(`/requests/${req.id}`);
+              router.push("/requests/new");
             }}
-            style={styles.card}
+            accessibilityRole="button"
+            accessibilityLabel="New request"
+            style={({ pressed }) => [
+              styles.newIconBtn,
+              pressed && { transform: [{ scale: 0.94 }] },
+            ]}
           >
-            <View style={styles.cardTop}>
-              <Text style={styles.meta}>
-                {req.requesterProfile.displayName} · {req.category}
+            <Plus size={18} color={COLORS.inkOnDark} strokeWidth={ICON_STROKE} />
+          </Pressable>
+        }
+      />
+
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load();
+            }}
+            tintColor={COLORS.ink}
+          />
+        }
+      >
+        <View style={styles.searchBar}>
+          <Search size={18} color={COLORS.inkMuted} strokeWidth={ICON_STROKE} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search requests"
+            placeholderTextColor={COLORS.inkMuted}
+            style={styles.searchInput}
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery("")}>
+              <X size={16} color={COLORS.inkMuted} strokeWidth={ICON_STROKE} />
+            </Pressable>
+          )}
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
+          {STATUS_FILTERS.map((f) => {
+            const active = statusFilter === f.value;
+            return (
+              <Pressable
+                key={f.value}
+                onPress={() => {
+                  safeHaptic();
+                  setStatusFilter(f.value);
+                }}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {f.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {loading ? (
+          <ActivityIndicator
+            color={COLORS.surfaceDark}
+            style={{ marginTop: SPACE.section }}
+          />
+        ) : error ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.errorText}>{error}</Text>
+            <Pressable
+              style={styles.darkBtn}
+              onPress={() => {
+                setLoading(true);
+                void load();
+              }}
+            >
+              <Text style={styles.darkBtnText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>No matching requests</Text>
+            <Text style={styles.emptySub}>
+              Use the + button to start a new consent-first assistance request.
+            </Text>
+          </View>
+        ) : (
+          filtered.map((req) => (
+            <Pressable
+              key={req.id}
+              onPress={() => {
+                safeHaptic();
+                router.push(`/requests/${req.id}`);
+              }}
+              style={({ pressed }) => [
+                styles.card,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.cardTop}>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {req.requesterProfile.displayName} ·{" "}
+                  {formatCategory(req.category)}
+                </Text>
+                <StatusPill status={req.status} />
+              </View>
+              <Text style={styles.summary}>
+                {req.normalizedSummary ?? req.originalMessage}
               </Text>
-              <StatusPill status={req.status} />
-            </View>
-            <Text style={styles.summary}>
-              {req.normalizedSummary ?? req.originalMessage}
-            </Text>
-            <Text style={styles.date}>
-              {new Date(req.createdAt).toLocaleString()}
-            </Text>
-          </TouchableOpacity>
-        ))
-      )}
-    </ScrollView>
+              <View style={styles.cardFooter}>
+                <Text style={styles.date}>
+                  {new Date(req.createdAt).toLocaleString()}
+                </Text>
+                <ChevronRight
+                  size={16}
+                  color={COLORS.inkMuted}
+                  strokeWidth={ICON_STROKE}
+                />
+              </View>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 12, paddingBottom: 32 },
-  topRow: {
+  screen: { flex: 1, backgroundColor: COLORS.bg },
+  container: {
+    paddingHorizontal: SPACE.xl,
+    gap: SPACE.md,
+    paddingBottom: SPACE.section,
+  },
+  newIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: RADII.sm,
+    backgroundColor: COLORS.surfaceDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  title: { fontSize: 22, fontWeight: "700", color: COLORS.ink },
-  sub: { fontSize: 13, color: COLORS.inkMuted },
-  addBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 999,
-  },
-  addBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 18,
+    borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
-    gap: 8,
-    ...CARD_SHADOW,
+    paddingHorizontal: SPACE.lg,
+    height: 48,
+    gap: SPACE.sm,
+  },
+  searchInput: {
+    flex: 1,
+    ...TYPE.body,
+    paddingVertical: 0,
+  },
+  filterRow: { flexDirection: "row", gap: SPACE.sm, paddingBottom: SPACE.xs },
+  chip: {
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+  },
+  chipActive: {
+    backgroundColor: COLORS.surfaceDark,
+    borderColor: COLORS.surfaceDark,
+  },
+  chipText: { ...TYPE.label },
+  chipTextActive: { color: COLORS.inkOnDark },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACE.lg,
+    gap: SPACE.sm,
+    ...SOFT_SHADOW,
+  },
+  pressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.99 }],
   },
   cardTop: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    gap: SPACE.sm,
   },
-  meta: { fontSize: 11, fontWeight: "600", color: COLORS.inkMuted, flex: 1 },
-  summary: { fontSize: 15, fontWeight: "600", color: COLORS.ink },
-  date: { fontSize: 11, color: COLORS.inkMuted },
-  emptyCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 24,
+  meta: {
+    ...TYPE.meta,
+    flex: 1,
+  },
+  summary: {
+    ...TYPE.title,
+  },
+  cardFooter: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: SPACE.xs,
+  },
+  date: {
+    ...TYPE.meta,
+    ...TYPE.numeric,
+  },
+  errorText: {
+    fontSize: 13,
+    color: COLORS.roseInk,
+    marginBottom: SPACE.sm,
+  },
+  emptyCard: {
+    backgroundColor: COLORS.bgSoft,
+    borderRadius: RADII.lg,
+    padding: SPACE.xxl,
+    alignItems: "center",
+    gap: SPACE.xs,
+  },
+  emptyTitle: { ...TYPE.title },
+  emptySub: {
+    ...TYPE.bodyMuted,
+    textAlign: "center",
+  },
+  darkBtn: {
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.sm,
+  },
+  darkBtnText: {
+    color: COLORS.inkOnDark,
+    fontSize: 13,
+    fontWeight: "500",
   },
 });
-

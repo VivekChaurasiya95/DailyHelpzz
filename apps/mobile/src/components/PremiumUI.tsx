@@ -1,17 +1,51 @@
 import React, { useState } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Check, ChevronDown, ShieldAlert } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  Bell,
+  Check,
+  ChevronRight,
+  FileText,
+  Home,
+  Plus,
+  ShieldAlert,
+  User,
+} from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { CARD_SHADOW, COLORS, getStatusStyle } from "@/theme";
+import {
+  CARD_SHADOW,
+  COLORS,
+  DARK_SHADOW,
+  getStatusStyle,
+  ICON_STROKE,
+  RADII,
+  SPACE,
+  TYPE,
+} from "@/theme";
 import { DEMO_PERSONAS, usePersona } from "@/lib/api";
+
+interface TabBarLikeProps {
+  state: {
+    index: number;
+    routes: Array<{ key: string; name: string }>;
+  };
+  navigation: {
+    emit: (event: {
+      type: "tabPress";
+      target: string;
+      canPreventDefault: true;
+    }) => { defaultPrevented: boolean };
+    navigate: (name: string) => void;
+  };
+}
 
 export function safeHaptic(
   style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light
@@ -28,44 +62,57 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-export function PremiumHeader() {
+/**
+ * Circular profile avatar button opening the family persona switcher sheet.
+ */
+export function ProfileAvatarButton({
+  size = 40,
+  darkSurface = false,
+}: {
+  size?: number;
+  darkSurface?: boolean;
+}) {
   const { persona, setPersonaId } = usePersona();
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
   return (
     <>
-      <View style={styles.headerRow}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            safeHaptic();
-            setOpen(true);
-          }}
-          style={styles.personaChip}
+      <Pressable
+        onPress={() => {
+          safeHaptic();
+          setOpen(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Switch persona, currently ${persona.name}`}
+        style={({ pressed }) => [
+          styles.avatarBtn,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            borderColor: darkSurface
+              ? "rgba(250, 249, 246, 0.24)"
+              : COLORS.borderStrong,
+            backgroundColor: darkSurface
+              ? COLORS.surfaceDarkElevated
+              : COLORS.surfaceTint,
+            transform: [{ scale: pressed ? 0.96 : 1 }],
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.avatarBtnText,
+            {
+              color: darkSurface ? COLORS.inkOnDark : COLORS.ink,
+              fontSize: Math.round(size * 0.32),
+            },
+          ]}
         >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{persona.initials}</Text>
-          </View>
-          <View>
-            <Text style={styles.personaName}>{persona.shortName}</Text>
-            <Text style={styles.personaRole}>{persona.roleLabel}</Text>
-          </View>
-          <ChevronDown size={16} color={COLORS.inkMuted} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            safeHaptic();
-            router.push("/emergency-demo");
-          }}
-          style={styles.urgentBtn}
-        >
-          <ShieldAlert size={14} color={COLORS.amberInk} />
-          <Text style={styles.urgentBtnText}>Urgent Demo</Text>
-        </TouchableOpacity>
-      </View>
+          {persona.initials}
+        </Text>
+      </Pressable>
 
       <Modal
         visible={open}
@@ -76,40 +123,93 @@ export function PremiumHeader() {
         <Pressable style={styles.modalBackdrop} onPress={() => setOpen(false)}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Switch Family Persona</Text>
+            <Text style={styles.sheetTitle}>Family persona</Text>
             <Text style={styles.sheetSub}>
-              Test consent boundaries and approvals from each member’s perspective.
+              Switch perspective to review consents, plans, and approvals.
             </Text>
 
-            <View style={{ gap: 10, marginTop: 16 }}>
+            <View style={styles.sheetOptions}>
               {DEMO_PERSONAS.map((p) => {
                 const selected = p.id === persona.id;
                 return (
-                  <TouchableOpacity
+                  <Pressable
                     key={p.id}
-                    activeOpacity={0.8}
                     onPress={() => {
                       safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
                       setPersonaId(p.id);
                       setOpen(false);
                     }}
-                    style={[
+                    style={({ pressed }) => [
                       styles.sheetOption,
                       selected && styles.sheetOptionSelected,
+                      pressed && styles.pressedCard,
                     ]}
                   >
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>{p.initials}</Text>
+                    <View
+                      style={[
+                        styles.optionAvatar,
+                        selected && { backgroundColor: COLORS.surfaceDark },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.optionAvatarText,
+                          selected && { color: COLORS.inkOnDark },
+                        ]}
+                      >
+                        {p.initials}
+                      </Text>
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, gap: 2 }}>
                       <Text style={styles.optionName}>{p.name}</Text>
                       <Text style={styles.optionRole}>{p.roleLabel}</Text>
                     </View>
-                    {selected && <Check size={18} color={COLORS.primary} />}
-                  </TouchableOpacity>
+                    {selected && (
+                      <View style={styles.checkBadge}>
+                        <Check
+                          size={12}
+                          color={COLORS.inkOnDark}
+                          strokeWidth={2.2}
+                        />
+                      </View>
+                    )}
+                  </Pressable>
                 );
               })}
             </View>
+
+            <View style={styles.sheetDivider} />
+
+            <Pressable
+              onPress={() => {
+                safeHaptic();
+                setOpen(false);
+                router.push("/emergency-demo");
+              }}
+              style={({ pressed }) => [
+                styles.urgentRow,
+                pressed && styles.pressedCard,
+              ]}
+            >
+              <View style={styles.urgentIconWrap}>
+                <ShieldAlert
+                  size={18}
+                  color={COLORS.amberInk}
+                  strokeWidth={ICON_STROKE}
+                />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.urgentRowTitle}>Urgent escalation demo</Text>
+                <Text style={styles.urgentRowSub}>
+                  Simulation only — no real calls are placed
+                </Text>
+              </View>
+              <ChevronRight
+                size={16}
+                color={COLORS.amberInk}
+                strokeWidth={ICON_STROKE}
+              />
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -117,129 +217,346 @@ export function PremiumHeader() {
   );
 }
 
+/**
+ * Clean light header shared across secondary tab screens.
+ */
+export function ScreenHeader({
+  eyebrow,
+  title,
+  rightSlot,
+}: {
+  eyebrow: string;
+  title: string;
+  rightSlot?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.screenHeader}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.screenEyebrow}>{eyebrow}</Text>
+        <Text style={styles.screenTitle}>{title}</Text>
+      </View>
+      <View style={styles.headerRight}>
+        {rightSlot}
+        <ProfileAvatarButton size={40} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Quiet 5-slot bottom navigation bar:
+ * Home | Requests | (+) New Request | Activity | Family
+ */
+export function FloatingTabBar({ state, navigation }: TabBarLikeProps) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const activeRouteName = state.routes[state.index]?.name;
+
+  const navigateTo = (routeName: string) => {
+    const route = state.routes.find((r) => r.name === routeName);
+    if (!route) return;
+    const isFocused = activeRouteName === routeName;
+    const event = navigation.emit({
+      type: "tabPress",
+      target: route.key,
+      canPreventDefault: true,
+    });
+    if (!isFocused && !event.defaultPrevented) {
+      safeHaptic();
+      navigation.navigate(route.name);
+    }
+  };
+
+  const renderTabButton = (
+    routeName: string,
+    label: string,
+    renderIcon: (active: boolean) => React.ReactNode
+  ) => {
+    const active = activeRouteName === routeName;
+    return (
+      <Pressable
+        key={routeName}
+        onPress={() => navigateTo(routeName)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: active }}
+        style={({ pressed }) => [
+          styles.tabBtn,
+          { opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        {renderIcon(active)}
+        <View style={[styles.activeDot, { opacity: active ? 1 : 0 }]} />
+      </Pressable>
+    );
+  };
+
+  const bottomPad = Math.max(insets.bottom, Platform.OS === "ios" ? 16 : 12);
+
+  return (
+    <View style={[styles.tabBarOuter, { paddingBottom: bottomPad }]}>
+      <View style={styles.tabBarInner}>
+        {renderTabButton("index", "Home", (active) => (
+          <Home
+            size={20}
+            color={active ? COLORS.ink : COLORS.inkMuted}
+            strokeWidth={active ? 2 : ICON_STROKE}
+          />
+        ))}
+        {renderTabButton("requests", "Requests", (active) => (
+          <FileText
+            size={20}
+            color={active ? COLORS.ink : COLORS.inkMuted}
+            strokeWidth={active ? 2 : ICON_STROKE}
+          />
+        ))}
+
+        {/* Elevated Center Circular Action Button */}
+        <Pressable
+          onPress={() => {
+            safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
+            router.push("/requests/new");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Create new assistance request"
+          style={({ pressed }) => [
+            styles.fabWrap,
+            { transform: [{ scale: pressed ? 0.94 : 1 }] },
+          ]}
+        >
+          <View style={styles.fabHalo}>
+            <View style={styles.fabCore}>
+              <Plus size={22} color={COLORS.inkOnDark} strokeWidth={2} />
+            </View>
+          </View>
+        </Pressable>
+
+        {renderTabButton("activity", "Activity", (active) => (
+          <Bell
+            size={20}
+            color={active ? COLORS.ink : COLORS.inkMuted}
+            strokeWidth={active ? 2 : ICON_STROKE}
+          />
+        ))}
+        {renderTabButton("family", "Family", (active) => (
+          <User
+            size={20}
+            color={active ? COLORS.ink : COLORS.inkMuted}
+            strokeWidth={active ? 2 : ICON_STROKE}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  headerRow: {
+  avatarBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  avatarBtnText: {
+    fontWeight: "500",
+    letterSpacing: 0.2,
+  },
+  screenHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: SPACE.xl,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.lg,
     backgroundColor: COLORS.bg,
   },
-  personaChip: {
+  headerRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    backgroundColor: COLORS.surface,
-    paddingVertical: 6,
-    paddingLeft: 6,
-    paddingRight: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    ...CARD_SHADOW,
+    gap: SPACE.sm,
   },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 999,
-    backgroundColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  personaName: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.ink,
-  },
-  personaRole: {
-    fontSize: 10,
+  screenEyebrow: {
+    ...TYPE.meta,
     color: COLORS.inkMuted,
   },
-  urgentBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: COLORS.amberBg,
-    borderColor: COLORS.amberBorder,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  urgentBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.amberInk,
+  screenTitle: {
+    ...TYPE.display,
   },
   pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADII.pill,
   },
   pillText: {
     fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.2,
+    lineHeight: 14,
+    fontWeight: "500",
+    letterSpacing: 0.1,
   },
+  // Floating Tab Bar
+  tabBarOuter: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: RADII.xl,
+    borderTopRightRadius: RADII.xl,
+    paddingTop: SPACE.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    ...CARD_SHADOW,
+  },
+  tabBarInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    height: 48,
+    paddingHorizontal: SPACE.sm,
+  },
+  tabBtn: {
+    flex: 1,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: SPACE.xs,
+  },
+  activeDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.ink,
+  },
+  fabWrap: {
+    width: 64,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: -20,
+  },
+  fabHalo: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: COLORS.halo,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fabCore: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.surfaceDark,
+    alignItems: "center",
+    justifyContent: "center",
+    ...DARK_SHADOW,
+  },
+  // Modal bottom sheet (outer 24, inner options 16)
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    backgroundColor: COLORS.scrim,
     justifyContent: "flex-end",
   },
   sheet: {
     backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 34,
+    borderTopLeftRadius: RADII.xl,
+    borderTopRightRadius: RADII.xl,
+    paddingHorizontal: SPACE.xl,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.section,
   },
   sheetHandle: {
-    width: 40,
+    width: 36,
     height: 4,
-    borderRadius: 999,
-    backgroundColor: COLORS.border,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.borderStrong,
     alignSelf: "center",
-    marginBottom: 14,
+    marginBottom: SPACE.lg,
   },
   sheetTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: COLORS.ink,
+    ...TYPE.heading,
+    fontSize: 20,
+    lineHeight: 26,
   },
   sheetSub: {
-    fontSize: 13,
-    color: COLORS.inkSecondary,
-    marginTop: 4,
+    ...TYPE.bodyMuted,
+    marginTop: SPACE.xs,
+  },
+  sheetOptions: {
+    gap: SPACE.sm,
+    marginTop: SPACE.xl,
   },
   sheetOption: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    padding: 12,
-    borderRadius: 16,
+    gap: SPACE.md,
+    padding: SPACE.md,
+    borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.bg,
   },
   sheetOptionSelected: {
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.surfaceTint,
+    borderColor: COLORS.surfaceDark,
+    backgroundColor: COLORS.surface,
   },
-  optionName: {
-    fontSize: 14,
-    fontWeight: "600",
+  pressedCard: {
+    transform: [{ scale: 0.985 }],
+    opacity: 0.92,
+  },
+  optionAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.avatarNeutral,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  optionAvatarText: {
+    fontSize: 13,
+    fontWeight: "500",
     color: COLORS.ink,
   },
+  optionName: {
+    ...TYPE.title,
+    fontSize: 15,
+  },
   optionRole: {
+    ...TYPE.meta,
+  },
+  checkBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.surfaceDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sheetDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.border,
+    marginVertical: SPACE.lg,
+  },
+  urgentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.md,
+    padding: SPACE.md,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+  },
+  urgentIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.xs,
+    backgroundColor: COLORS.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  urgentRowTitle: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: COLORS.amberInk,
+  },
+  urgentRowSub: {
     fontSize: 12,
-    color: COLORS.inkMuted,
+    color: COLORS.amberInk,
+    opacity: 0.82,
   },
 });
-

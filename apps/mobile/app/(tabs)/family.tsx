@@ -1,18 +1,29 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowRight, ShieldCheck } from "lucide-react-native";
+import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChevronRight, ShieldCheck } from "lucide-react-native";
 import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
-import { CARD_SHADOW, COLORS } from "@/theme";
-import { safeHaptic } from "@/components/PremiumUI";
+import {
+  COLORS,
+  DARK_SHADOW,
+  ICON_STROKE,
+  RADII,
+  SOFT_SHADOW,
+  SPACE,
+  TYPE,
+} from "@/theme";
+import { ScreenHeader, safeHaptic } from "@/components/PremiumUI";
+import { WavePattern } from "@/components/WavePattern";
 
 interface MemberItem {
   id: string;
@@ -22,9 +33,20 @@ interface MemberItem {
   consents: Array<{ id: string; scope: string; status: string }>;
 }
 
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
 export default function FamilyTab() {
   const { persona } = usePersona();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,126 +73,235 @@ export default function FamilyTab() {
     void load();
   }, [load]);
 
-  return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
-        />
-      }
-    >
-      <Text style={styles.title}>Family &amp; Consents</Text>
-      <Text style={styles.sub}>
-        Manage scoped, revocable permissions for each family member.
-      </Text>
+  const totalActiveConsents = members.reduce(
+    (sum, m) => sum + m.consents.filter((c) => c.status === "GRANTED").length,
+    0
+  );
 
-      {loading ? (
-        <ActivityIndicator color={COLORS.primary} style={{ marginTop: 24 }} />
-      ) : error ? (
-        <View style={styles.card}>
-          <Text style={{ fontSize: 13, color: COLORS.roseInk }}>{error}</Text>
-          <TouchableOpacity
-            onPress={() => {
-              setLoading(true);
+  return (
+    <View style={[styles.screen, { paddingTop: Math.max(insets.top, SPACE.sm) }]}>
+      <StatusBar style="dark" />
+      <ScreenHeader eyebrow="Permissions and privacy" title="Family" />
+
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
               void load();
             }}
-            style={{
-              alignSelf: "flex-start",
-              backgroundColor: COLORS.primary,
-              borderRadius: 10,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-            }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
-              Retry
-            </Text>
-          </TouchableOpacity>
+            tintColor={COLORS.ink}
+          />
+        }
+      >
+        <View style={styles.summaryCard}>
+          <WavePattern variant="card" opacity={0.08} />
+          <View style={styles.summaryTop}>
+            <View style={styles.summaryIconWrap}>
+              <ShieldCheck
+                size={18}
+                color={COLORS.ink}
+                strokeWidth={ICON_STROKE}
+              />
+            </View>
+            <Text style={styles.summaryBadge}>Consent-first</Text>
+          </View>
+          <Text style={styles.summaryTitle}>
+            {members.length} care circle member{members.length === 1 ? "" : "s"}
+          </Text>
+          <Text style={styles.summarySub}>
+            {totalActiveConsents} active scoped permission
+            {totalActiveConsents === 1 ? "" : "s"} across your circle.
+          </Text>
         </View>
-      ) : (
-        members.map((m) => {
-          const activeCount = m.consents.filter(
-            (c) => c.status === "GRANTED"
-          ).length;
-          return (
-            <TouchableOpacity
-              key={m.id}
-              activeOpacity={0.85}
+
+        {loading ? (
+          <ActivityIndicator
+            color={COLORS.surfaceDark}
+            style={{ marginTop: SPACE.xxl }}
+          />
+        ) : error ? (
+          <View style={styles.card}>
+            <Text style={{ fontSize: 13, color: COLORS.roseInk }}>{error}</Text>
+            <Pressable
               onPress={() => {
-                safeHaptic();
-                router.push(`/family/${m.id}`);
+                setLoading(true);
+                void load();
               }}
-              style={styles.card}
+              style={styles.darkBtn}
             >
-              <View style={styles.topRow}>
-                <View>
-                  <Text style={styles.name}>{m.displayName}</Text>
-                  <Text style={styles.role}>{m.relationshipLabel}</Text>
+              <Text style={styles.darkBtnText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : (
+          members.map((m) => {
+            const activeCount = m.consents.filter(
+              (c) => c.status === "GRANTED"
+            ).length;
+            return (
+              <Pressable
+                key={m.id}
+                onPress={() => {
+                  safeHaptic();
+                  router.push(`/family/${m.id}`);
+                }}
+                style={({ pressed }) => [
+                  styles.card,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.rowTop}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>
+                      {getInitials(m.displayName)}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.name}>{m.displayName}</Text>
+                    <Text style={styles.role}>{m.relationshipLabel}</Text>
+                  </View>
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{activeCount} active</Text>
+                  </View>
                 </View>
-                <View style={styles.badge}>
-                  <ShieldCheck size={13} color={COLORS.primary} />
-                  <Text style={styles.badgeText}>{activeCount} active</Text>
+
+                <View style={styles.footer}>
+                  <Text style={styles.contact}>
+                    Preferred: {m.preferredContactMethod}
+                  </Text>
+                  <View style={styles.manageRow}>
+                    <Text style={styles.manageText}>Consents</Text>
+                    <ChevronRight
+                      size={14}
+                      color={COLORS.inkSecondary}
+                      strokeWidth={ICON_STROKE}
+                    />
+                  </View>
                 </View>
-              </View>
-              <Text style={styles.contact}>
-                Preferred: {m.preferredContactMethod}
-              </Text>
-              <View style={styles.footer}>
-                <Text style={styles.link}>Inspect &amp; manage consents</Text>
-                <ArrowRight size={14} color={COLORS.primary} />
-              </View>
-            </TouchableOpacity>
-          );
-        })
-      )}
-    </ScrollView>
+              </Pressable>
+            );
+          })
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontSize: 22, fontWeight: "700", color: COLORS.ink },
-  sub: { fontSize: 13, color: COLORS.inkMuted, marginBottom: 4 },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 16,
-    gap: 10,
-    ...CARD_SHADOW,
+  screen: { flex: 1, backgroundColor: COLORS.bg },
+  container: {
+    paddingHorizontal: SPACE.xl,
+    gap: SPACE.md,
+    paddingBottom: SPACE.section,
   },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
+  summaryCard: {
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: RADII.xl,
+    padding: SPACE.xl,
+    gap: SPACE.sm,
+    overflow: "hidden",
+    marginBottom: SPACE.xs,
+    ...DARK_SHADOW,
   },
-  name: { fontSize: 16, fontWeight: "700", color: COLORS.ink },
-  role: { fontSize: 12, color: COLORS.inkMuted, marginTop: 2 },
-  badge: {
+  summaryTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: COLORS.surfaceTint,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    justifyContent: "space-between",
+    marginBottom: SPACE.xs,
   },
-  badgeText: { fontSize: 11, fontWeight: "700", color: COLORS.primary },
-  contact: { fontSize: 12, color: COLORS.inkSecondary },
+  summaryIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  summaryBadge: {
+    fontSize: 11,
+    fontWeight: "500",
+    color: COLORS.inkOnDarkMuted,
+    backgroundColor: "rgba(250, 249, 246, 0.1)",
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADII.pill,
+  },
+  summaryTitle: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "600",
+    color: COLORS.inkOnDark,
+    letterSpacing: -0.3,
+    ...TYPE.numeric,
+  },
+  summarySub: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "400",
+    color: COLORS.inkOnDarkMuted,
+    ...TYPE.numeric,
+  },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACE.lg,
+    gap: SPACE.md,
+    ...SOFT_SHADOW,
+  },
+  pressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.99 }],
+  },
+  rowTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.md,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.avatarNeutral,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { fontSize: 13, fontWeight: "500", color: COLORS.ink },
+  name: { ...TYPE.title },
+  role: { ...TYPE.meta },
+  badge: {
+    backgroundColor: COLORS.surfaceTint,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.xs,
+    borderRadius: RADII.pill,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: "500",
+    color: COLORS.inkSecondary,
+    ...TYPE.numeric,
+  },
   footer: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#F1EDE4",
+    paddingTop: SPACE.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
-  link: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
+  contact: { ...TYPE.meta },
+  manageRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  manageText: { ...TYPE.label, color: COLORS.ink },
+  darkBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.sm,
+  },
+  darkBtnText: { fontSize: 12, fontWeight: "500", color: COLORS.inkOnDark },
 });
-

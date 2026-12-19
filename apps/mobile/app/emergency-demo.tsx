@@ -1,16 +1,24 @@
 import React, { useState } from "react";
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { PhoneCall, ShieldAlert } from "lucide-react-native";
 import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
-import { CARD_SHADOW, COLORS } from "@/theme";
+import {
+  COLORS,
+  DARK_SHADOW,
+  ICON_STROKE,
+  RADII,
+  SOFT_SHADOW,
+  SPACE,
+  TYPE,
+} from "@/theme";
 import { safeHaptic } from "@/components/PremiumUI";
 
 interface SimulationResult {
@@ -27,7 +35,7 @@ interface SimulationResult {
 export default function EmergencyDemoScreen() {
   const { persona } = usePersona();
   const [summary, setSummary] = useState(
-    "Meera reported feeling dizzy and asked for family check-in."
+    "Meera reported feeling dizzy and asked for a family check-in."
   );
   const [confirmed, setConfirmed] = useState(false);
   const [includeLocation, setIncludeLocation] = useState(false);
@@ -63,15 +71,22 @@ export default function EmergencyDemoScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
       <View style={styles.banner}>
-        <ShieldAlert size={20} color={COLORS.amberInk} />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={styles.bannerTag}>DEMO SIMULATION ONLY (404ERROR)</Text>
-          <Text style={styles.bannerTitle}>Urgent-Concern Escalation</Text>
+        <ShieldAlert
+          size={18}
+          color={COLORS.amberInk}
+          strokeWidth={ICON_STROKE}
+        />
+        <View style={{ flex: 1, gap: SPACE.xs }}>
+          <Text style={styles.bannerTag}>Simulation only</Text>
+          <Text style={styles.bannerTitle}>Urgent-concern escalation</Text>
           <Text style={styles.bannerText}>
-            No real emergency call is placed. In immediate danger, always call
-            local emergency services (911 / 112) directly.
+            No real emergency call is placed. In immediate danger, call local
+            emergency services (911 / 112) directly.
           </Text>
         </View>
       </View>
@@ -83,6 +98,7 @@ export default function EmergencyDemoScreen() {
           value={summary}
           onChangeText={setSummary}
           style={styles.input}
+          textAlignVertical="top"
         />
 
         <View style={styles.switchRow}>
@@ -92,46 +108,55 @@ export default function EmergencyDemoScreen() {
           <Switch
             value={confirmed}
             onValueChange={setConfirmed}
-            trackColor={{ true: COLORS.primary }}
+            trackColor={{ false: COLORS.borderStrong, true: COLORS.surfaceDark }}
+            thumbColor={COLORS.surface}
           />
         </View>
 
         <View style={styles.switchRow}>
           <Text style={styles.switchLabel}>
-            Include location only if LOCATION_SHARE is granted
+            Include location only if location share is active
           </Text>
           <Switch
             value={includeLocation}
             onValueChange={setIncludeLocation}
-            trackColor={{ true: COLORS.primary }}
+            trackColor={{ false: COLORS.borderStrong, true: COLORS.surfaceDark }}
+            thumbColor={COLORS.surface}
           />
         </View>
 
         {error && <Text style={styles.errorText}>{error}</Text>}
 
-        <TouchableOpacity
+        <Pressable
           disabled={busy}
           onPress={run}
-          style={styles.simBtn}
+          style={({ pressed }) => [
+            styles.simBtn,
+            pressed && { transform: [{ scale: 0.985 }] },
+          ]}
         >
-          <PhoneCall size={16} color="#FFFFFF" />
+          <PhoneCall
+            size={15}
+            color={COLORS.inkOnDark}
+            strokeWidth={ICON_STROKE}
+          />
           <Text style={styles.simBtnText}>
-            {busy ? "Running simulation..." : "Run Controlled Escalation Demo"}
+            {busy ? "Running simulation…" : "Run escalation demo"}
           </Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
 
       {result && (
         <View style={styles.card}>
-          <Text style={styles.label}>Simulation Output</Text>
-          <Text style={styles.bannerText}>{result.guidance}</Text>
+          <Text style={styles.label}>Simulation output</Text>
+          <Text style={styles.resultText}>{result.guidance}</Text>
           <Text style={styles.switchLabel}>
             Location shared:{" "}
             {result.locationShared ? "Yes (consented)" : "No (not consented)"}
           </Text>
           {result.simulatedContactsNotified.map((c) => (
             <View key={c.id} style={styles.contactRow}>
-              <Text style={styles.switchLabel}>{c.displayName}</Text>
+              <Text style={styles.contactName}>{c.displayName}</Text>
               <Text style={styles.phone}>{c.emergencyContactPhone}</Text>
             </View>
           ))}
@@ -142,64 +167,81 @@ export default function EmergencyDemoScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 40 },
+  container: { padding: SPACE.xl, gap: SPACE.md, paddingBottom: 40 },
   banner: {
     flexDirection: "row",
-    gap: 12,
+    gap: SPACE.md,
     backgroundColor: COLORS.amberBg,
     borderWidth: 1,
     borderColor: COLORS.amberBorder,
-    borderRadius: 18,
-    padding: 16,
+    borderRadius: RADII.lg,
+    padding: SPACE.lg,
   },
-  bannerTag: { fontSize: 10, fontWeight: "700", color: COLORS.amberInk },
-  bannerTitle: { fontSize: 16, fontWeight: "700", color: COLORS.amberInk },
-  bannerText: { fontSize: 12, color: COLORS.amberInk, lineHeight: 17 },
+  bannerTag: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "500",
+    color: COLORS.amberInk,
+    opacity: 0.85,
+  },
+  bannerTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "600",
+    color: COLORS.amberInk,
+  },
+  bannerText: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.amberInk,
+    opacity: 0.9,
+  },
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 18,
+    borderRadius: RADII.xl,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
-    gap: 12,
-    ...CARD_SHADOW,
+    padding: SPACE.xl,
+    gap: SPACE.md,
+    ...SOFT_SHADOW,
   },
-  label: { fontSize: 13, fontWeight: "700", color: COLORS.ink },
+  label: { ...TYPE.label, color: COLORS.ink },
   input: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 13,
-    color: COLORS.ink,
-    minHeight: 80,
+    borderRadius: RADII.sm,
+    padding: SPACE.md,
+    ...TYPE.body,
+    minHeight: 88,
   },
   switchRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    gap: SPACE.md,
   },
-  switchLabel: { flex: 1, fontSize: 12, color: COLORS.ink },
-  errorText: { fontSize: 12, color: COLORS.roseInk, fontWeight: "600" },
+  switchLabel: { flex: 1, ...TYPE.bodyMuted },
+  errorText: { fontSize: 12, color: COLORS.roseInk, fontWeight: "500" },
   simBtn: {
-    backgroundColor: "#92400E",
-    borderRadius: 14,
-    paddingVertical: 14,
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: RADII.md,
+    paddingVertical: SPACE.lg,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: SPACE.sm,
+    ...DARK_SHADOW,
   },
-  simBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  simBtnText: { color: COLORS.inkOnDark, fontSize: 14, fontWeight: "500" },
+  resultText: { ...TYPE.body },
   contactRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    backgroundColor: COLORS.surfaceMuted,
-    padding: 10,
-    borderRadius: 10,
+    backgroundColor: COLORS.bg,
+    padding: SPACE.md,
+    borderRadius: RADII.sm,
   },
-  phone: { fontSize: 12, color: COLORS.inkMuted },
+  contactName: { ...TYPE.body, fontWeight: "500" },
+  phone: { ...TYPE.meta, ...TYPE.numeric },
 });
-

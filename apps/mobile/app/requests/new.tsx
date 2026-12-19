@@ -1,31 +1,39 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Lock, Send } from "lucide-react-native";
 import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
-import { CARD_SHADOW, COLORS } from "@/theme";
+import {
+  COLORS,
+  DARK_SHADOW,
+  ICON_STROKE,
+  RADII,
+  SOFT_SHADOW,
+  SPACE,
+  TYPE,
+} from "@/theme";
 import { safeHaptic } from "@/components/PremiumUI";
 
 const CATEGORIES = [
   { value: "GENERAL_ASSISTANCE", label: "Auto-detect" },
-  { value: "MEDICAL_VISIT_COORDINATION", label: "Clinic Visit" },
+  { value: "MEDICAL_VISIT_COORDINATION", label: "Clinic visit" },
   { value: "TRANSPORT_ASSISTANCE", label: "Transport" },
   { value: "HOUSEHOLD_HELP", label: "Household" },
 ] as const;
 
 const REQUESTERS = [
-  { id: "prof_meera", label: "Meera (Parent)" },
-  { id: "prof_aarav", label: "Aarav (Coordinator)" },
-  { id: "prof_priya", label: "Priya (Neighbor)" },
+  { id: "prof_meera", label: "Meera" },
+  { id: "prof_aarav", label: "Aarav" },
+  { id: "prof_priya", label: "Priya" },
 ];
 
 export default function NewRequestScreen() {
@@ -76,19 +84,22 @@ export default function NewRequestScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
       <Text style={styles.subtitle}>
-        Describe what help is needed. DailyHelpz will prepare a plan using only
-        consented family context.
+        Describe what help is needed. DailyHelpz prepares a draft plan using
+        only consented family context.
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.label}>Who needs assistance?</Text>
+        <Text style={styles.label}>Who needs assistance</Text>
         <View style={styles.chipRow}>
           {REQUESTERS.map((r) => {
             const active = requesterProfileId === r.id;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={r.id}
                 onPress={() => {
                   safeHaptic();
@@ -99,17 +110,17 @@ export default function NewRequestScreen() {
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
                   {r.label}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>
 
-        <Text style={styles.label}>Category (optional)</Text>
+        <Text style={styles.label}>Category</Text>
         <View style={styles.chipRow}>
           {CATEGORIES.map((c) => {
             const active = category === c.value;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={c.value}
                 onPress={() => {
                   safeHaptic();
@@ -120,21 +131,21 @@ export default function NewRequestScreen() {
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
                   {c.label}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>
 
         <View style={styles.labelRow}>
-          <Text style={styles.label}>What help is needed?</Text>
-          <TouchableOpacity
+          <Text style={styles.label}>Details</Text>
+          <Pressable
             onPress={() => {
               safeHaptic();
               setMessage("I need help arranging a clinic visit tomorrow.");
             }}
           >
-            <Text style={styles.quickFill}>Use demo clinic request</Text>
-          </TouchableOpacity>
+            <Text style={styles.quickFill}>Insert example</Text>
+          </Pressable>
         </View>
 
         <TextInput
@@ -142,17 +153,21 @@ export default function NewRequestScreen() {
           numberOfLines={4}
           value={message}
           onChangeText={setMessage}
-          placeholder="e.g., I need help arranging a clinic visit tomorrow."
+          placeholder="Example: Help arranging a clinic visit tomorrow morning."
           placeholderTextColor={COLORS.inkMuted}
           style={styles.input}
           textAlignVertical="top"
         />
 
         <View style={styles.privacyBox}>
-          <Lock size={15} color={COLORS.primary} />
+          <Lock
+            size={14}
+            color={COLORS.inkSecondary}
+            strokeWidth={ICON_STROKE}
+          />
           <Text style={styles.privacyText}>
-            Only active consented preferences are used. No coordinator or
-            provider is contacted until you explicitly approve.
+            Only active consented preferences are used. No provider or contact
+            is notified until you approve.
           </Text>
         </View>
 
@@ -162,99 +177,105 @@ export default function NewRequestScreen() {
           </View>
         )}
 
-        <TouchableOpacity
-          activeOpacity={0.9}
+        <Pressable
           disabled={submitting}
           onPress={handleSubmit}
-          style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            styles.submitBtn,
+            submitting && { opacity: 0.7 },
+            pressed && { transform: [{ scale: 0.985 }] },
+          ]}
         >
           {submitting ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={COLORS.inkOnDark} />
           ) : (
-            <Send size={16} color="#FFFFFF" />
+            <Send
+              size={15}
+              color={COLORS.inkOnDark}
+              strokeWidth={ICON_STROKE}
+            />
           )}
           <Text style={styles.submitText}>
-            {submitting ? "Generating plan..." : "Submit & Generate Plan"}
+            {submitting ? "Generating plan…" : "Submit and generate plan"}
           </Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 16, paddingBottom: 40 },
-  subtitle: { fontSize: 13, color: COLORS.inkSecondary, lineHeight: 19 },
+  container: { padding: SPACE.xl, gap: SPACE.lg, paddingBottom: 40 },
+  subtitle: { ...TYPE.bodyMuted },
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 22,
+    borderRadius: RADII.xl,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 18,
-    gap: 14,
-    ...CARD_SHADOW,
+    padding: SPACE.xl,
+    gap: SPACE.md,
+    ...SOFT_SHADOW,
   },
   labelRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  label: { fontSize: 13, fontWeight: "700", color: COLORS.ink },
-  quickFill: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  label: { ...TYPE.label, color: COLORS.ink },
+  quickFill: { ...TYPE.label, color: COLORS.inkMuted },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
   chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.bg,
   },
   chipActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: COLORS.surfaceDark,
+    borderColor: COLORS.surfaceDark,
   },
-  chipText: { fontSize: 12, fontWeight: "600", color: COLORS.inkSecondary },
-  chipTextActive: { color: "#FFFFFF" },
+  chipText: { ...TYPE.label },
+  chipTextActive: { color: COLORS.inkOnDark },
   input: {
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 14,
+    backgroundColor: COLORS.bg,
+    borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
-    fontSize: 14,
-    color: COLORS.ink,
-    minHeight: 110,
+    padding: SPACE.md,
+    ...TYPE.body,
+    minHeight: 112,
   },
   privacyBox: {
     flexDirection: "row",
-    gap: 10,
+    gap: SPACE.sm,
     backgroundColor: COLORS.surfaceTint,
-    borderRadius: 14,
-    padding: 12,
+    borderRadius: RADII.sm,
+    padding: SPACE.md,
     alignItems: "flex-start",
   },
   privacyText: {
     flex: 1,
-    fontSize: 12,
+    ...TYPE.meta,
     color: COLORS.inkSecondary,
-    lineHeight: 17,
   },
   errorBox: {
     backgroundColor: COLORS.roseBg,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: RADII.sm,
+    padding: SPACE.md,
   },
-  errorText: { fontSize: 12, color: COLORS.roseInk, fontWeight: "600" },
+  errorText: { fontSize: 12, color: COLORS.roseInk, fontWeight: "500" },
   submitBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 14,
-    paddingVertical: 15,
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: RADII.md,
+    paddingVertical: SPACE.lg,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: SPACE.sm,
+    marginTop: SPACE.xs,
+    ...DARK_SHADOW,
   },
-  submitText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  submitText: { color: COLORS.inkOnDark, fontSize: 14, fontWeight: "500" },
 });
-
