@@ -105,6 +105,8 @@ model User {
   approvals        Approval[]
   assignedTasks    CoordinationTask[] @relation("TaskAssignee")
   activityEvents   ActivityEvent[]
+  requestComments  RequestComment[]
+  routineCheckIns  RoutineCheckIn[]
 }
 
 model Family {
@@ -150,8 +152,9 @@ model MemberProfile {
 
   family   Family              @relation(fields: [familyId], references: [id], onDelete: Cascade)
   user     User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
-  consents ConsentGrant[]      @relation("ConsentSubject")
-  requests AssistanceRequest[]
+  consents        ConsentGrant[]      @relation("ConsentSubject")
+  requests        AssistanceRequest[]
+  routineCheckIns RoutineCheckIn[]
 }
 
 model ConsentGrant {
@@ -190,6 +193,7 @@ model AssistanceRequest {
   plans            AssistancePlan[]
   tasks            CoordinationTask[]
   activityEvents   ActivityEvent[]
+  comments         RequestComment[]
 }
 
 model AssistancePlan {
@@ -274,5 +278,34 @@ model Provider {
   createdAt         DateTime @default(now())
 
   tasks CoordinationTask[]
+}
+
+model RequestComment {
+  id           String   @id @default(cuid())
+  requestId    String
+  authorUserId String
+  body         String
+  createdAt    DateTime @default(now())
+
+  request AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author  User              @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+}
+
+model RoutineCheckIn {
+  id               String   @id @default(cuid())
+  familyId         String
+  subjectProfileId String
+  recordedByUserId String
+  label            String
+  status           String   @default("COMPLETED")
+  note             String?
+  createdAt        DateTime @default(now())
+
+  subjectProfile MemberProfile @relation(fields: [subjectProfileId], references: [id], onDelete: Cascade)
+  recordedByUser User          @relation(fields: [recordedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([subjectProfileId, createdAt])
 }
 

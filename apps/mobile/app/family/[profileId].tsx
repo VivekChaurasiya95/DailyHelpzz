@@ -4,13 +4,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ShieldAlert, ShieldCheck } from "lucide-react-native";
-import { DEMO_USERS } from "@dailyhelpz/shared";
+import { CONSENT_SCOPE_DEFINITIONS, DEMO_USERS } from "@dailyhelpz/shared";
 import { apiFetch, usePersona } from "@/lib/api";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic, StatusPill } from "@/components/PremiumUI";
@@ -31,40 +32,59 @@ interface ProfileConsents {
     scope: string;
     purpose: string;
     status: string;
+    expiresAt?: string | null;
   }>;
 }
 
-const SCOPES = [
-  {
-    scope: "ASSISTANCE_NOTES",
-    purpose:
-      "Allow coordinator and planner to read scheduling and accessibility preferences.",
-  },
-  {
-    scope: "CONTACT_COORDINATION",
-    purpose: "Allow DailyHelpz to notify the family coordinator after approval.",
-  },
-  {
-    scope: "LOCATION_SHARE",
-    purpose:
-      "Share approximate pickup neighborhood during an approved transport or urgent simulation.",
-  },
-];
+interface RoutineCheckIn {
+  id: string;
+  label: string;
+  status: string;
+  createdAt: string;
+  recordedByUser: { displayName: string };
+}
+
+const SCOPES = CONSENT_SCOPE_DEFINITIONS;
 
 export default function MemberDetailScreen() {
   const { profileId } = useLocalSearchParams<{ profileId: string }>();
   const { persona } = usePersona();
   const [data, setData] = useState<ProfileConsents | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [preferredContactMethod, setPreferredContactMethod] = useState("");
+  const [preferredClinicLabel, setPreferredClinicLabel] = useState("");
+  const [preferredTimeWindow, setPreferredTimeWindow] = useState("");
+  const [accessibilityNeeds, setAccessibilityNeeds] = useState("");
+  const [assistanceNotes, setAssistanceNotes] = useState("");
+  const [checkIns, setCheckIns] = useState<RoutineCheckIn[]>([]);
+  const [checkInsHidden, setCheckInsHidden] = useState(false);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
-      const res = await apiFetch<ProfileConsents>(
-        `/api/profiles/${profileId}/consents`,
-        persona.id
-      );
+      const [res, ciRes] = await Promise.all([
+        apiFetch<ProfileConsents>(
+          `/api/profiles/${profileId}/consents`,
+          persona.id
+        ),
+        apiFetch<{ checkIns: RoutineCheckIn[]; consentHidden: boolean }>(
+          `/api/profiles/${profileId}/check-ins`,
+          persona.id
+        ),
+      ]);
       setData(res);
+      setCheckIns(ciRes.checkIns);
+      setCheckInsHidden(ciRes.consentHidden);
+      setPreferredContactMethod(res.profile.preferredContactMethod);
+      setPreferredClinicLabel(res.profile.preferredClinicLabel ?? "");
+      setPreferredTimeWindow(res.profile.preferredTimeWindow ?? "");
+      setAccessibilityNeeds(res.profile.accessibilityNeeds ?? "");
+      setAssistanceNotes(res.profile.assistanceNotes ?? "");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load profile");
     } finally {
       setLoading(false);
     }
@@ -77,7 +97,8 @@ export default function MemberDetailScreen() {
   const toggleConsent = async (
     activeId: string | undefined,
     scope: string,
-    purpose: string
+    purpose: string,
+    hours?: number
   ) => {
     safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setBusy(true);
@@ -88,12 +109,16 @@ export default function MemberDetailScreen() {
           body: "{}",
         });
       } else {
+        const expiresAt = hours
+          ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+          : undefined;
         await apiFetch(`/api/profiles/${profileId}/consents`, persona.id, {
           method: "POST",
           body: JSON.stringify({
             granteeUserId: DEMO_USERS.AARAV,
             scope,
             purpose,
+            ...(expiresAt ? { expiresAt } : {}),
           }),
         });
       }
@@ -103,7 +128,35 @@ export default function MemberDetailScreen() {
     }
   };
 
-  if (loading || !data) {
+  const saveProfile = async (hasNotesConsent: boolean) => {
+    safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/profiles/${profileId}`, persona.id, {
+        method: "PATCH",
+        body: JSON.stringify({
+          preferredContactMethod,
+          ...(hasNotesConsent
+            ? {
+                preferredClinicLabel: preferredClinicLabel.trim() || null,
+                preferredTimeWindow: preferredTimeWindow.trim() || null,
+                accessibilityNeeds: accessibilityNeeds.trim() || null,
+                assistanceNotes: assistanceNotes.trim() || null,
+              }
+            : {}),
+        }),
+      });
+      setEditing(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save preferences");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={COLORS.primary} />
@@ -111,7 +164,31 @@ export default function MemberDetailScreen() {
     );
   }
 
+  if (error && !data) {
+    return (
+      <View style={[styles.center, { padding: 24, gap: 12 }]}>
+        <Text style={{ fontSize: 14, color: COLORS.roseInk, textAlign: "center" }}>
+          {error}
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            setLoading(true);
+            void load();
+          }}
+          style={[styles.grantBtn, { paddingHorizontal: 20 }]}
+        >
+          <Text style={styles.grantBtnText}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (!data) return null;
+
   const { profile, consents } = data;
+  const hasNotesConsent = consents.some(
+    (c) => c.scope === "ASSISTANCE_NOTES" && c.status === "GRANTED"
+  );
   const hasContext = Boolean(
     profile.assistanceNotes ||
       profile.preferredClinicLabel ||
@@ -121,11 +198,77 @@ export default function MemberDetailScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      {error && (
+        <View style={styles.hiddenBox}>
+          <Text style={styles.hiddenText}>{error}</Text>
+        </View>
+      )}
       <View style={styles.card}>
-        <Text style={styles.name}>{profile.displayName}</Text>
-        <Text style={styles.sub}>
-          {profile.relationshipLabel} · {profile.preferredContactMethod}
-        </Text>
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>{profile.displayName}</Text>
+            <Text style={styles.sub}>
+              {profile.relationshipLabel} · {profile.preferredContactMethod}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setEditing((v) => !v)}
+            style={styles.editBtn}
+          >
+            <Text style={styles.editBtnText}>
+              {editing ? "Close" : "Edit"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {editing && (
+          <View style={styles.editBox}>
+            <Text style={styles.inputLabel}>Preferred contact method</Text>
+            <TextInput
+              value={preferredContactMethod}
+              onChangeText={setPreferredContactMethod}
+              style={styles.input}
+            />
+            {hasNotesConsent && (
+              <>
+                <Text style={styles.inputLabel}>Preferred clinic</Text>
+                <TextInput
+                  value={preferredClinicLabel}
+                  onChangeText={setPreferredClinicLabel}
+                  style={styles.input}
+                />
+                <Text style={styles.inputLabel}>Preferred time window</Text>
+                <TextInput
+                  value={preferredTimeWindow}
+                  onChangeText={setPreferredTimeWindow}
+                  style={styles.input}
+                />
+                <Text style={styles.inputLabel}>Accessibility needs</Text>
+                <TextInput
+                  value={accessibilityNeeds}
+                  onChangeText={setAccessibilityNeeds}
+                  style={styles.input}
+                />
+                <Text style={styles.inputLabel}>Assistance notes</Text>
+                <TextInput
+                  value={assistanceNotes}
+                  onChangeText={setAssistanceNotes}
+                  multiline
+                  style={[styles.input, { minHeight: 60 }]}
+                />
+              </>
+            )}
+            <TouchableOpacity
+              disabled={busy}
+              onPress={() => saveProfile(hasNotesConsent)}
+              style={styles.grantBtn}
+            >
+              <Text style={styles.grantBtnText}>
+                {busy ? "Saving..." : "Save Preferences"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <View style={styles.divider} />
 
@@ -189,22 +332,104 @@ export default function MemberDetailScreen() {
                 <StatusPill status={active ? "GRANTED" : "REVOKED"} />
               </View>
               <Text style={styles.scopePurpose}>{item.purpose}</Text>
-              <TouchableOpacity
-                disabled={busy}
-                onPress={() =>
-                  toggleConsent(active?.id, item.scope, item.purpose)
-                }
-                style={active ? styles.revokeBtn : styles.grantBtn}
-              >
-                <Text
-                  style={active ? styles.revokeBtnText : styles.grantBtnText}
-                >
-                  {active ? "Revoke Permission" : "Grant Permission"}
+              {active?.expiresAt && (
+                <Text style={{ fontSize: 11, color: COLORS.primary, fontWeight: "600" }}>
+                  Expires: {new Date(active.expiresAt).toLocaleString()}
                 </Text>
-              </TouchableOpacity>
+              )}
+              {active ? (
+                <TouchableOpacity
+                  disabled={busy}
+                  onPress={() =>
+                    toggleConsent(active.id, item.scope, item.purpose)
+                  }
+                  style={styles.revokeBtn}
+                >
+                  <Text style={styles.revokeBtnText}>Revoke Permission</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <TouchableOpacity
+                    disabled={busy}
+                    onPress={() =>
+                      toggleConsent(undefined, item.scope, item.purpose, 24)
+                    }
+                    style={[styles.editBtn, { flex: 1, alignItems: "center", paddingVertical: 9 }]}
+                  >
+                    <Text style={styles.editBtnText}>Grant 24h</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={busy}
+                    onPress={() =>
+                      toggleConsent(undefined, item.scope, item.purpose)
+                    }
+                    style={[styles.grantBtn, { flex: 1 }]}
+                  >
+                    <Text style={styles.grantBtnText}>Grant</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           );
         })}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Daily Routine Check-ins</Text>
+        <Text style={styles.scopePurpose}>
+          Non-medical routine log gated by ASSISTANCE_NOTES consent.
+        </Text>
+        {checkInsHidden ? (
+          <View style={styles.hiddenBox}>
+            <ShieldAlert size={16} color={COLORS.amberInk} />
+            <Text style={styles.hiddenText}>
+              Hidden — ASSISTANCE_NOTES consent is required.
+            </Text>
+          </View>
+        ) : (
+          <>
+            <TouchableOpacity
+              disabled={busy}
+              onPress={async () => {
+                safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
+                setBusy(true);
+                try {
+                  await apiFetch(
+                    `/api/profiles/${profileId}/check-ins`,
+                    persona.id,
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        label: "Morning routine completed",
+                        status: "COMPLETED",
+                      }),
+                    }
+                  );
+                  await load();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              style={styles.grantBtn}
+            >
+              <Text style={styles.grantBtnText}>
+                + Log Morning Routine Check-in
+              </Text>
+            </TouchableOpacity>
+            {checkIns.map((ci) => (
+              <View key={ci.id} style={styles.scopeCard}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.scopeName}>{ci.label}</Text>
+                  <StatusPill status={ci.status} />
+                </View>
+                <Text style={styles.sub}>
+                  {ci.recordedByUser.displayName} ·{" "}
+                  {new Date(ci.createdAt).toLocaleTimeString()}
+                </Text>
+              </View>
+            ))}
+          </>
+        )}
       </View>
     </ScrollView>
   );
@@ -283,5 +508,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   grantBtnText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  editBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  editBtnText: { fontSize: 12, fontWeight: "600", color: COLORS.ink },
+  editBox: {
+    marginTop: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#F1EDE4",
+    gap: 8,
+  },
+  inputLabel: { fontSize: 11, fontWeight: "600", color: COLORS.inkMuted },
+  input: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
 });
 

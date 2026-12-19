@@ -25,3 +25,33 @@ export const DEMO_USERS = {
 
 export const DEMO_FAMILY_ID = "fam_sharma";
 
+export const CONSENT_SCOPE_DEFINITIONS = [
+  {
+    scope: "ASSISTANCE_NOTES",
+    purpose:
+      "Allow coordinator and planner to read scheduling and accessibility preferences.",
+  },
+  {
+    scope: "CONTACT_COORDINATION",
+    purpose:
+      "Allow DailyHelpz to notify the family coordinator after approval.",
+  },
+  {
+    scope: "LOCATION_SHARE",
+    purpose:
+      "Share approximate pickup neighborhood during an approved transport or urgent simulation.",
+  },
+  {
+    scope: "PROVIDER_SUMMARY_SHARE",
+    purpose:
+      "Share approved non-medical scheduling and accessibility preferences with a selected demo provider.",
+  },
+] as const;
+
+export const DEMO_MEMBER_FILTERS = [
+  { label: "All family members", shortLabel: "All", value: "" },
+  { label: "Meera Sharma", shortLabel: "Meera", value: DEMO_USERS.MEERA },
+  { label: "Aarav Sharma", shortLabel: "Aarav", value: DEMO_USERS.AARAV },
+  { label: "Priya Nair", shortLabel: "Priya", value: DEMO_USERS.PRIYA },
+] as const;
+

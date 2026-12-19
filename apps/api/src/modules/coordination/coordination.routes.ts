@@ -90,6 +90,17 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       );
     }
 
+    if (
+      body.shareSummaryWithProvider &&
+      !hasActiveScope(activeGrants, "PROVIDER_SUMMARY_SHARE")
+    ) {
+      throw new AppError(
+        403,
+        "CONSENT_REQUIRED",
+        "PROVIDER_SUMMARY_SHARE consent is required before sharing a summary with a provider."
+      );
+    }
+
     const approvedSummary =
       body.approvedActionSummary ??
       `Approved coordination plan for: ${plan.summary}`;
@@ -162,6 +173,22 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       }.`,
       metadata: { channel: "in-app-demo", taskId: task.id },
     });
+
+    if (body.shareSummaryWithProvider && body.selectedProviderId) {
+      await recordActivity({
+        familyId: plan.request.familyId,
+        requestId: plan.requestId,
+        actorUserId,
+        eventType: "NOTIFICATION_SENT",
+        summary:
+          "Shared approved non-medical scheduling summary with selected demo provider.",
+        metadata: {
+          channel: "provider-summary-demo",
+          providerId: body.selectedProviderId,
+          taskId: task.id,
+        },
+      });
+    }
 
     return { approval, task, idempotent: false };
   });

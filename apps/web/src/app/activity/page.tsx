@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+import { DEMO_MEMBER_FILTERS } from "@dailyhelpz/shared";
 
 interface ActivityEvent {
   id: string;
@@ -12,32 +13,111 @@ interface ActivityEvent {
   actor: { displayName: string } | null;
 }
 
+interface RequestOption {
+  id: string;
+  normalizedSummary: string | null;
+  originalMessage: string;
+}
+
+const MEMBER_FILTERS = DEMO_MEMBER_FILTERS;
+
 export default function ActivityPage() {
   const { persona } = usePersona();
   const [events, setEvents] = useState<ActivityEvent[]>([]);
+  const [requests, setRequests] = useState<RequestOption[]>([]);
+  const [memberFilter, setMemberFilter] = useState("");
+  const [requestFilter, setRequestFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (memberFilter) params.set("memberUserId", memberFilter);
+      if (requestFilter) params.set("requestId", requestFilter);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      const [activityRes, familyRes] = await Promise.all([
+        apiFetch<{ events: ActivityEvent[] }>(
+          `/api/families/${DEFAULT_FAMILY_ID}/activity${qs}`,
+          persona.id
+        ),
+        apiFetch<{ requests: RequestOption[] }>(
+          `/api/families/${DEFAULT_FAMILY_ID}`,
+          persona.id
+        ),
+      ]);
+      setEvents(activityRes.events);
+      setRequests(familyRes.requests);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load activity");
+    } finally {
+      setLoading(false);
+    }
+  }, [persona.id, memberFilter, requestFilter]);
 
   useEffect(() => {
-    apiFetch<{ events: ActivityEvent[] }>(
-      `/api/families/${DEFAULT_FAMILY_ID}/activity`,
-      persona.id
-    )
-      .then((res) => setEvents(res.events))
-      .finally(() => setLoading(false));
-  }, [persona.id]);
+    void loadEvents();
+  }, [loadEvents]);
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold">Activity &amp; Audit Log</h1>
-        <p className="text-sm text-[#55625d]">
-          Every consent change, plan generation, approval, and coordination task
-          is recorded with actor and timestamp.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Activity &amp; Audit Log</h1>
+          <p className="text-sm text-[#55625d]">
+            Every consent change, plan generation, approval, and coordination task
+            is recorded with actor and timestamp.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Filter by family member"
+            value={memberFilter}
+            onChange={(e) => setMemberFilter(e.target.value)}
+            className="rounded-xl border border-[#d6cfc2] bg-white px-3 py-2 text-xs font-medium text-[#1c2421]"
+          >
+            {MEMBER_FILTERS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by request"
+            value={requestFilter}
+            onChange={(e) => setRequestFilter(e.target.value)}
+            className="rounded-xl border border-[#d6cfc2] bg-white px-3 py-2 text-xs font-medium text-[#1c2421] max-w-[220px]"
+          >
+            <option value="">All requests</option>
+            {requests.map((r) => (
+              <option key={r.id} value={r.id}>
+                {(r.normalizedSummary ?? r.originalMessage).slice(0, 42)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {loading ? (
         <div className="h-40 rounded-xl bg-white border border-[#e4dfd5] animate-pulse" />
+      ) : error ? (
+        <div className="rounded-2xl bg-white border border-rose-200 p-6 space-y-2">
+          <p className="text-sm font-medium text-rose-900">{error}</p>
+          <button
+            onClick={loadEvents}
+            className="rounded-lg bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white"
+          >
+            Retry
+          </button>
+        </div>
+      ) : events.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-[#e4dfd5] p-6 text-center text-sm text-[#55625d]">
+          No activity events found for this filter.
+        </div>
       ) : (
         <div className="rounded-2xl bg-white border border-[#e4dfd5] divide-y divide-[#f0ece3]">
           {events.map((ev) => (

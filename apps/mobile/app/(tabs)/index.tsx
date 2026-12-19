@@ -36,6 +36,12 @@ interface FamilyDashboardData {
     status: string;
     createdAt: string;
     requesterProfile: { displayName: string };
+    tasks?: Array<{
+      id: string;
+      type: string;
+      status: string;
+      assignedToUser: { id: string; displayName: string } | null;
+    }>;
   }>;
   activityEvents: Array<{
     id: string;
@@ -59,6 +65,24 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [taskBusyId, setTaskBusyId] = useState<string | null>(null);
+
+  const handleTaskAction = async (
+    taskId: string,
+    action: "claim" | "complete"
+  ) => {
+    safeHaptic();
+    setTaskBusyId(taskId);
+    try {
+      await apiFetch(`/api/coordination-tasks/${taskId}/${action}`, persona.id, {
+        method: "POST",
+        body: "{}",
+      });
+      await load();
+    } finally {
+      setTaskBusyId(null);
+    }
+  };
 
   const load = useCallback(async () => {
     setError(null);
@@ -156,6 +180,104 @@ export default function HomeScreen() {
           <Text style={styles.heroCtaText}>Request Assistance</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Needs Your Approval Callout */}
+      {data.requests.some((r) => r.status === "AWAITING_APPROVAL") && (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            safeHaptic();
+            const pending = data.requests.find(
+              (r) => r.status === "AWAITING_APPROVAL"
+            );
+            if (pending) router.push(`/requests/${pending.id}`);
+          }}
+          style={{
+            backgroundColor: COLORS.amberBg,
+            borderRadius: 16,
+            padding: 14,
+            gap: 4,
+          }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: "700", color: COLORS.amberInk }}>
+            NEEDS YOUR APPROVAL
+          </Text>
+          <Text style={{ fontSize: 13, fontWeight: "600", color: COLORS.amberInk }}>
+            {
+              data.requests.filter((r) => r.status === "AWAITING_APPROVAL")
+                .length
+            }{" "}
+            assistance plan(s) awaiting review →
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Active Care Tasks — Who Can Help? */}
+      {(() => {
+        const activeTasks = data.requests.flatMap((req) =>
+          (req.tasks ?? [])
+            .filter((t) => t.status === "PENDING" || t.status === "IN_PROGRESS")
+            .map((t) => ({
+              ...t,
+              requestId: req.id,
+              requesterName: req.requesterProfile.displayName,
+            }))
+        );
+        if (activeTasks.length === 0) return null;
+        return (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Active Care Tasks</Text>
+            {activeTasks.map((task) => (
+              <View key={task.id} style={styles.requestCard}>
+                <TouchableOpacity
+                  onPress={() => router.push(`/requests/${task.requestId}`)}
+                >
+                  <Text style={styles.requestSummary}>
+                    {task.type.replace(/_/g, " ")} for {task.requesterName}
+                  </Text>
+                  <Text style={styles.requestMeta}>
+                    Assigned:{" "}
+                    {task.assignedToUser?.displayName ?? "Unclaimed"}
+                  </Text>
+                </TouchableOpacity>
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                  <TouchableOpacity
+                    disabled={taskBusyId === task.id}
+                    onPress={() => handleTaskAction(task.id, "claim")}
+                    style={{
+                      flex: 1,
+                      borderWidth: 1,
+                      borderColor: COLORS.border,
+                      borderRadius: 10,
+                      paddingVertical: 8,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: COLORS.ink }}>
+                      Claim as {persona.shortName}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={taskBusyId === task.id}
+                    onPress={() => handleTaskAction(task.id, "complete")}
+                    style={{
+                      flex: 1,
+                      backgroundColor: COLORS.primary,
+                      borderRadius: 10,
+                      paddingVertical: 8,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                      Complete
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        );
+      })()}
 
       {/* Latest Family Updates Digest (F3) */}
       {digestEvents.length > 0 && (

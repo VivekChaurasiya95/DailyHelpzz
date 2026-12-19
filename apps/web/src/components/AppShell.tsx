@@ -1,17 +1,18 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  Compass,
   HeartHandshake,
   Home,
   ShieldAlert,
   Users,
   ClipboardList,
 } from "lucide-react";
-import { DEMO_PERSONAS, type DemoPersona } from "@/lib/api";
+import { apiFetch, DEFAULT_FAMILY_ID, DEMO_PERSONAS, type DemoPersona } from "@/lib/api";
 
 interface PersonaContextValue {
   persona: DemoPersona;
@@ -30,16 +31,38 @@ export function usePersona() {
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/requests", label: "Requests", icon: ClipboardList },
+  { href: "/providers", label: "Providers", icon: Compass },
   { href: "/family", label: "Family", icon: Users },
   { href: "/activity", label: "Activity", icon: Activity },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [personaId, setPersonaId] = useState<string>(DEMO_PERSONAS[0].id);
+  const [pendingCount, setPendingCount] = useState<number>(0);
   const pathname = usePathname();
 
   const persona =
     DEMO_PERSONAS.find((p) => p.id === personaId) ?? DEMO_PERSONAS[0];
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ requests: Array<{ status: string }> }>(
+      `/api/families/${DEFAULT_FAMILY_ID}`,
+      persona.id
+    )
+      .then((res) => {
+        if (!active) return;
+        setPendingCount(
+          res.requests.filter((r) => r.status === "AWAITING_APPROVAL").length
+        );
+      })
+      .catch(() => {
+        if (active) setPendingCount(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [persona.id, pathname]);
 
   return (
     <PersonaContext.Provider value={{ persona, setPersonaId }}>
@@ -112,6 +135,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   >
                     <Icon className="w-4 h-4" />
                     {item.label}
+                    {item.href === "/requests" && pendingCount > 0 && (
+                      <span className="ml-1 rounded-full bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[10px] font-semibold">
+                        {pendingCount}
+                      </span>
+                    )}
                   </Link>
                 );
               })}

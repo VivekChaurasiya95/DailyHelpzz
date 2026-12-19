@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PlusCircle } from "lucide-react";
 import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
@@ -16,19 +16,39 @@ interface RequestSummary {
   requesterProfile: { displayName: string };
 }
 
+const STATUS_FILTERS = [
+  { label: "All", value: "ALL" },
+  { label: "Needs Approval", value: "AWAITING_APPROVAL" },
+  { label: "In Progress", value: "IN_PROGRESS" },
+  { label: "Completed", value: "COMPLETED" },
+];
+
 export default function RequestsListPage() {
   const { persona } = usePersona();
   const [requests, setRequests] = useState<RequestSummary[]>([]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadRequests = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ requests: RequestSummary[] }>(
+        `/api/families/${DEFAULT_FAMILY_ID}`,
+        persona.id
+      );
+      setRequests(res.requests);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load requests");
+    } finally {
+      setLoading(false);
+    }
+  }, [persona.id]);
 
   useEffect(() => {
-    apiFetch<{ requests: RequestSummary[] }>(
-      `/api/families/${DEFAULT_FAMILY_ID}`,
-      persona.id
-    )
-      .then((res) => setRequests(res.requests))
-      .finally(() => setLoading(false));
-  }, [persona.id]);
+    void loadRequests();
+  }, [loadRequests]);
 
   return (
     <div className="space-y-5">
@@ -48,15 +68,46 @@ export default function RequestsListPage() {
         </Link>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {STATUS_FILTERS.map((f) => (
+          <button
+            key={f.value}
+            type="button"
+            onClick={() => setStatusFilter(f.value)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors ${
+              statusFilter === f.value
+                ? "bg-[#1b6b52] text-white border-[#1b6b52]"
+                : "bg-white text-[#55625d] border-[#d6cfc2] hover:border-[#1b6b52]"
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
         <div className="h-32 rounded-xl bg-white border border-[#e4dfd5] animate-pulse" />
+      ) : error ? (
+        <div className="rounded-xl bg-white border border-rose-200 p-6 space-y-2">
+          <p className="text-sm font-medium text-rose-900">{error}</p>
+          <button
+            onClick={loadRequests}
+            className="rounded-lg bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white"
+          >
+            Retry
+          </button>
+        </div>
       ) : requests.length === 0 ? (
         <div className="rounded-xl bg-white border border-[#e4dfd5] p-6 text-center text-sm text-[#55625d]">
           No requests yet. Create one to start the coordination flow.
         </div>
       ) : (
         <div className="space-y-3">
-          {requests.map((req) => (
+          {requests
+            .filter(
+              (req) => statusFilter === "ALL" || req.status === statusFilter
+            )
+            .map((req) => (
             <Link
               key={req.id}
               href={`/requests/${req.id}`}

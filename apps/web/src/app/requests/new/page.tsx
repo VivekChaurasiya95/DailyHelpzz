@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Send } from "lucide-react";
 import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
@@ -15,12 +15,27 @@ const CATEGORIES = [
 
 export default function NewRequestPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { persona } = usePersona();
   const [requesterProfileId, setRequesterProfileId] = useState("prof_meera");
   const [category, setCategory] = useState<string>("GENERAL_ASSISTANCE");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paramCat = searchParams.get("category");
+    const providerName = searchParams.get("providerName");
+    if (
+      paramCat &&
+      CATEGORIES.some((c) => c.value === paramCat)
+    ) {
+      setCategory(paramCat);
+    }
+    if (providerName && !message) {
+      setMessage(`Please help arrange assistance with ${providerName}.`);
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

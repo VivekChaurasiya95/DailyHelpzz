@@ -24,20 +24,32 @@ interface RequestItem {
   requesterProfile: { displayName: string };
 }
 
+const STATUS_FILTERS = [
+  { label: "All", value: "ALL" },
+  { label: "Needs Approval", value: "AWAITING_APPROVAL" },
+  { label: "In Progress", value: "IN_PROGRESS" },
+  { label: "Completed", value: "COMPLETED" },
+];
+
 export default function RequestsTab() {
   const { persona } = usePersona();
   const router = useRouter();
   const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
       const res = await apiFetch<{ requests: RequestItem[] }>(
         `/api/families/${DEFAULT_FAMILY_ID}`,
         persona.id
       );
       setRequests(res.requests);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load requests");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -78,14 +90,67 @@ export default function RequestsTab() {
         </TouchableOpacity>
       </View>
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ flexDirection: "row", gap: 8, paddingBottom: 4 }}
+      >
+        {STATUS_FILTERS.map((f) => {
+          const active = statusFilter === f.value;
+          return (
+            <TouchableOpacity
+              key={f.value}
+              onPress={() => setStatusFilter(f.value)}
+              style={{
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: active ? COLORS.primary : COLORS.border,
+                backgroundColor: active ? COLORS.primary : COLORS.surface,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "600",
+                  color: active ? "#FFFFFF" : COLORS.inkMuted,
+                }}
+              >
+                {f.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
       {loading ? (
         <ActivityIndicator color={COLORS.primary} style={{ marginTop: 24 }} />
+      ) : error ? (
+        <View style={styles.emptyCard}>
+          <Text style={{ fontSize: 13, color: COLORS.roseInk, marginBottom: 10 }}>
+            {error}
+          </Text>
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => {
+              setLoading(true);
+              void load();
+            }}
+          >
+            <Text style={styles.addBtnText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       ) : requests.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.sub}>No assistance requests yet.</Text>
         </View>
       ) : (
-        requests.map((req) => (
+        requests
+          .filter(
+            (req) => statusFilter === "ALL" || req.status === statusFilter
+          )
+          .map((req) => (
           <TouchableOpacity
             key={req.id}
             activeOpacity={0.85}

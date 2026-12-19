@@ -29,6 +29,42 @@ export function hasActiveScope(
   return grants.some((g) => g.scope === scope);
 }
 
+export function hasActiveNotesConsent(
+  consents: Array<{
+    scope: string;
+    status: string;
+    expiresAt?: Date | null;
+  }>
+): boolean {
+  const now = new Date();
+  return consents.some(
+    (c) =>
+      c.scope === "ASSISTANCE_NOTES" &&
+      c.status === "GRANTED" &&
+      (!c.expiresAt || c.expiresAt > now)
+  );
+}
+
+export function sanitizeCareContext<
+  T extends {
+    assistanceNotes?: string | null;
+    preferredClinicLabel?: string | null;
+    accessibilityNeeds?: string | null;
+    preferredTimeWindow?: string | null;
+  },
+>(profile: T, hasNotesConsent: boolean): T {
+  if (hasNotesConsent) {
+    return profile;
+  }
+  return {
+    ...profile,
+    assistanceNotes: null,
+    preferredClinicLabel: null,
+    accessibilityNeeds: null,
+    preferredTimeWindow: null,
+  };
+}
+
 export async function listProfileConsents(profileId: string) {
   const profile = await prisma.memberProfile.findUnique({
     where: { id: profileId },

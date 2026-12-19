@@ -1,6 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { GrantConsentInputSchema } from "@dailyhelpz/contracts";
+import {
+  CreateRoutineCheckInInputSchema,
+  GrantConsentInputSchema,
+  UpdateMemberProfileInputSchema,
+} from "@dailyhelpz/contracts";
 import { prisma } from "../../lib/prisma.js";
 import {
   assertFamilyMember,
@@ -8,8 +12,10 @@ import {
 } from "../identity/identity.js";
 import {
   grantConsent,
+  hasActiveNotesConsent,
   listProfileConsents,
   revokeConsent,
+  sanitizeCareContext,
 } from "./consent.service.js";
 import { AppError } from "@dailyhelpz/shared";
 
@@ -24,24 +30,10 @@ export async function registerConsentRoutes(app: FastifyInstance) {
     const data = await listProfileConsents(profileId);
     await assertFamilyMember(data.profile.familyId, actorUserId);
 
-    const hasNotesConsent = data.consents.some(
-      (c) => c.scope === "ASSISTANCE_NOTES" && c.status === "GRANTED"
-    );
+    const hasNotesConsent = hasActiveNotesConsent(data.consents);
 
     return {
-      profile: {
-        ...data.profile,
-        assistanceNotes: hasNotesConsent ? data.profile.assistanceNotes : null,
-        preferredClinicLabel: hasNotesConsent
-          ? data.profile.preferredClinicLabel
-          : null,
-        accessibilityNeeds: hasNotesConsent
-          ? data.profile.accessibilityNeeds
-          : null,
-        preferredTimeWindow: hasNotesConsent
-          ? data.profile.preferredTimeWindow
-          : null,
-      },
+      profile: sanitizeCareContext(data.profile, hasNotesConsent),
       consents: data.consents,
     };
   });
@@ -85,6 +77,130 @@ export async function registerConsentRoutes(app: FastifyInstance) {
 
     const updated = await revokeConsent(consentId, actorUserId);
     return { consent: updated };
+  });
+
+  app.patch("/api/profiles/:profileId", async (req) => {
+    const { profileId } = ProfileParamsSchema.parse(req.params);
+    const body = UpdateMemberProfileInputSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+
+    const profile = await prisma.memberProfile.findUnique({
+      where: { id: profileId },
+      include: {
+        consents: {
+          where: { scope: "ASSISTANCE_NOTES", status: "GRANTED" },
+        },
+      },
+    });
+    if (!profile) {
+      throw new AppError(404, "PROFILE_NOT_FOUND", "Member profile not found.");
+    }
+    await assertFamilyMember(profile.familyId, actorUserId);
+
+    const isSelf = profile.userId === actorUserId;
+    const hasNotesConsent = profile.consents.some(
+      (c) => !c.expiresAt || c.expiresAt > new Date()
+    );
+    const updatingCareFields =
+      body.preferredClinicLabel !== undefined ||
+      body.accessibilityNeeds !== undefined ||
+      body.preferredTimeWindow !== undefined ||
+      body.assistanceNotes !== undefined;
+
+    if (updatingCareFields && !isSelf && !hasNotesConsent) {
+      throw new AppError(
+        403,
+        "CONSENT_REQUIRED",
+        "ASSISTANCE_NOTES consent is required to edit care preferences for another member."
+      );
+    }
+
+    const updated = await prisma.memberProfile.update({
+      where: { id: profileId },
+      data: {
+        ...(body.preferredContactMethod !== undefined
+          ? { preferredContactMethod: body.preferredContactMethod }
+          : {}),
+        ...(body.preferredClinicLabel !== undefined
+          ? { preferredClinicLabel: body.preferredClinicLabel }
+          : {}),
+        ...(body.accessibilityNeeds !== undefined
+          ? { accessibilityNeeds: body.accessibilityNeeds }
+          : {}),
+        ...(body.preferredTimeWindow !== undefined
+          ? { preferredTimeWindow: body.preferredTimeWindow }
+          : {}),
+        ...(body.assistanceNotes !== undefined
+          ? { assistanceNotes: body.assistanceNotes }
+          : {}),
+      },
+    });
+
+    return {
+      profile: sanitizeCareContext(updated, isSelf || hasNotesConsent),
+    };
+  });
+
+  app.get("/api/profiles/:profileId/check-ins", async (req) => {
+    const { profileId } = ProfileParamsSchema.parse(req.params);
+    const actorUserId = await resolveActorUserId(req);
+
+    const data = await listProfileConsents(profileId);
+    await assertFamilyMember(data.profile.familyId, actorUserId);
+
+    const isSelf = data.profile.userId === actorUserId;
+    const hasNotesConsent = hasActiveNotesConsent(data.consents);
+
+    if (!isSelf && !hasNotesConsent) {
+      return { checkIns: [], consentHidden: true };
+    }
+
+    const checkIns = await prisma.routineCheckIn.findMany({
+      where: { subjectProfileId: profileId },
+      include: {
+        recordedByUser: { select: { id: true, displayName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 15,
+    });
+
+    return { checkIns, consentHidden: false };
+  });
+
+  app.post("/api/profiles/:profileId/check-ins", async (req, reply) => {
+    const { profileId } = ProfileParamsSchema.parse(req.params);
+    const body = CreateRoutineCheckInInputSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+
+    const data = await listProfileConsents(profileId);
+    await assertFamilyMember(data.profile.familyId, actorUserId);
+
+    const isSelf = data.profile.userId === actorUserId;
+    const hasNotesConsent = hasActiveNotesConsent(data.consents);
+
+    if (!isSelf && !hasNotesConsent) {
+      throw new AppError(
+        403,
+        "CONSENT_REQUIRED",
+        "ASSISTANCE_NOTES consent is required to log routine check-ins for another member."
+      );
+    }
+
+    const checkIn = await prisma.routineCheckIn.create({
+      data: {
+        familyId: data.profile.familyId,
+        subjectProfileId: profileId,
+        recordedByUserId: actorUserId,
+        label: body.label,
+        status: body.status,
+        note: body.note,
+      },
+      include: {
+        recordedByUser: { select: { id: true, displayName: true } },
+      },
+    });
+
+    return reply.status(201).send({ checkIn });
   });
 }
 

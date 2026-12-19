@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Info,
+  MapPin,
+  Printer,
+  Share2,
   ShieldCheck,
   XCircle,
 } from "lucide-react";
@@ -35,6 +40,7 @@ interface RequestDetailResponse {
       displayName: string;
       relationshipLabel: string;
       preferredContactMethod: string;
+      preferredTimeWindow?: string | null;
     };
     plans: Array<{
       id: string;
@@ -75,6 +81,12 @@ interface RequestDetailResponse {
       createdAt: string;
       actor: { displayName: string } | null;
     }>;
+    comments?: Array<{
+      id: string;
+      body: string;
+      createdAt: string;
+      author: { id: string; displayName: string };
+    }>;
   };
   providers: Array<{
     id: string;
@@ -82,6 +94,8 @@ interface RequestDetailResponse {
     category: string;
     addressLabel: string;
     availabilityLabel: string;
+    latitude?: number | null;
+    longitude?: number | null;
     isDemoData: boolean;
   }>;
 }
@@ -101,6 +115,11 @@ export default function RequestDetailPage() {
     "Tomorrow, 9:30 AM - 11:00 AM"
   );
   const [needsTransport, setNeedsTransport] = useState(true);
+  const [shareSummaryWithProvider, setShareSummaryWithProvider] =
+    useState(false);
+  const [copiedUpdate, setCopiedUpdate] = useState(false);
+  const [clarificationNote, setClarificationNote] = useState("");
+  const [commentBody, setCommentBody] = useState("");
 
   const loadDetail = async () => {
     setLoading(true);
@@ -111,6 +130,17 @@ export default function RequestDetailPage() {
         persona.id
       );
       setData(res);
+      const matchingProvider =
+        res.providers.find((p) => p.category === res.request.category) ??
+        res.providers[0];
+      if (matchingProvider) {
+        setSelectedProviderId(matchingProvider.id);
+      }
+      if (res.request.requesterProfile.preferredTimeWindow) {
+        setPreferredTimeWindow(
+          `Tomorrow, ${res.request.requesterProfile.preferredTimeWindow}`
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load request");
     } finally {
@@ -132,6 +162,7 @@ export default function RequestDetailPage() {
           selectedProviderId,
           preferredTimeWindow,
           needsTransport,
+          shareSummaryWithProvider,
         }),
       });
       await loadDetail();
@@ -213,6 +244,103 @@ export default function RequestDetailPage() {
     }
   };
 
+  const handleRegeneratePlan = async (note?: string) => {
+    setActionBusy(true);
+    setError(null);
+    try {
+      await apiFetch(
+        `/api/assistance-requests/${params.requestId}/understand`,
+        persona.id,
+        {
+          method: "POST",
+          body: JSON.stringify(
+            note && note.trim().length >= 2
+              ? { clarificationNote: note.trim() }
+              : {}
+          ),
+        }
+      );
+      setClarificationNote("");
+      await loadDetail();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to regenerate plan");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCancelRequest = async () => {
+    setActionBusy(true);
+    setError(null);
+    try {
+      await apiFetch(
+        `/api/assistance-requests/${params.requestId}/cancel`,
+        persona.id,
+        {
+          method: "POST",
+          body: JSON.stringify({ reason: "Cancelled by family member" }),
+        }
+      );
+      await loadDetail();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to cancel request");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handlePostComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentBody.trim()) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await apiFetch(
+        `/api/assistance-requests/${params.requestId}/comments`,
+        persona.id,
+        {
+          method: "POST",
+          body: JSON.stringify({ body: commentBody.trim() }),
+        }
+      );
+      setCommentBody("");
+      await loadDetail();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to post note");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCopyFamilyUpdate = async () => {
+    if (!data) return;
+    const { request } = data;
+    const task = request.tasks[0];
+    const lines = [
+      `DailyHelpz Update for ${request.requesterProfile.displayName}:`,
+      `Status: ${request.status.replace(/_/g, " ")}`,
+      `Summary: ${request.normalizedSummary ?? request.originalMessage}`,
+      ...(task
+        ? [
+            `Helper: ${task.assignedToUser?.displayName ?? "Coordinator"}`,
+            ...(task.selectedProvider
+              ? [`Provider: ${task.selectedProvider.name} (Demo)`]
+              : []),
+            ...(task.preferredTimeWindow
+              ? [`Window: ${task.preferredTimeWindow}`]
+              : []),
+          ]
+        : []),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopiedUpdate(true);
+      setTimeout(() => setCopiedUpdate(false), 2500);
+    } catch {
+      setError("Could not copy update to clipboard.");
+    }
+  };
+
   if (loading) {
     return (
       <div className="h-48 rounded-2xl bg-white border border-[#e4dfd5] animate-pulse" />
@@ -259,6 +387,54 @@ export default function RequestDetailPage() {
           {request.normalizedSummary ?? request.originalMessage}
         </h1>
 
+        {/* Lifecycle Progress Stepper */}
+        {(() => {
+          const stages = [
+            { key: "SUBMITTED", label: "Submitted" },
+            { key: "PLAN_READY", label: "Plan ready" },
+            { key: "APPROVED", label: "Approved" },
+            { key: "COMPLETED", label: "Completed" },
+          ];
+          const activeIdx =
+            request.status === "COMPLETED"
+              ? 3
+              : request.status === "IN_PROGRESS" || request.status === "APPROVED"
+              ? 2
+              : request.plans.length > 0
+              ? 1
+              : 0;
+          const isTerminalNegative =
+            request.status === "REJECTED" || request.status === "CANCELLED";
+
+          return (
+            <div className="grid grid-cols-4 gap-2 pt-1">
+              {stages.map((stage, idx) => {
+                const done = !isTerminalNegative && idx <= activeIdx;
+                return (
+                  <div key={stage.key} className="space-y-1">
+                    <div
+                      className={`h-1.5 rounded-full transition-colors ${
+                        isTerminalNegative && idx === activeIdx
+                          ? "bg-rose-400"
+                          : done
+                          ? "bg-[#1b6b52]"
+                          : "bg-[#e8e3d9]"
+                      }`}
+                    />
+                    <span
+                      className={`block text-[11px] font-medium ${
+                        done ? "text-[#1b6b52]" : "text-[#55625d]"
+                      }`}
+                    >
+                      {stage.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+
         <div className="rounded-xl bg-[#f7f5f0] p-3.5 text-sm">
           <span className="text-xs font-medium text-[#55625d] block mb-1">
             Original request
@@ -266,15 +442,58 @@ export default function RequestDetailPage() {
           “{request.originalMessage}”
         </div>
 
-        <div className="flex flex-wrap gap-3 text-xs text-[#55625d]">
-          <span>
-            Intent: <strong className="text-[#1c2421]">{request.category}</strong>
-          </span>
-          <span>·</span>
-          <span>
-            Advisory urgency:{" "}
-            <strong className="text-[#1c2421]">{request.urgencyLabel}</strong>
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-3 text-xs text-[#55625d]">
+            <span>
+              Intent: <strong className="text-[#1c2421]">{request.category}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              Advisory urgency:{" "}
+              <strong className="text-[#1c2421]">{request.urgencyLabel}</strong>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={handleCopyFamilyUpdate}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-3 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52]"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              {copiedUpdate ? "Copied update!" : "Copy family update"}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-3 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52]"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print summary
+            </button>
+            {!["COMPLETED", "CANCELLED"].includes(request.status) && (
+              <>
+                {!latestPlan?.approval && (
+                  <button
+                    type="button"
+                    onClick={() => handleRegeneratePlan()}
+                    disabled={actionBusy}
+                    className="rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-3 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52] disabled:opacity-60"
+                  >
+                    Re-run plan
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCancelRequest}
+                  disabled={actionBusy}
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-900 hover:bg-rose-100 disabled:opacity-60"
+                >
+                  Cancel request
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </section>
 
@@ -282,6 +501,31 @@ export default function RequestDetailPage() {
         <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-900">
           {error}
         </div>
+      )}
+
+      {(request.urgencyLabel === "URGENT_REVIEW" ||
+        request.category === "URGENT_CONCERN") && (
+        <section className="rounded-2xl bg-amber-50 border border-amber-300 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-900 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-amber-950">
+                Urgent Safety Guidance
+              </p>
+              <p className="text-xs text-amber-900">
+                If anyone is in immediate danger, contact local emergency
+                services (911 / 112) directly. DailyHelpz cannot place real
+                emergency calls.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/emergency-demo"
+            className="shrink-0 rounded-xl bg-amber-900 px-4 py-2 text-xs font-medium text-white hover:bg-amber-950"
+          >
+            Open Urgent Demo (404Error)
+          </Link>
+        </section>
       )}
 
       {/* S04 Understanding & Plan */}
@@ -313,6 +557,39 @@ export default function RequestDetailPage() {
               ))}
             </ul>
           </div>
+
+          {/* Clarifying Questions */}
+          {latestPlan.clarifyingQuestions?.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-amber-950">
+                Clarifying questions
+              </div>
+              <ul className="text-xs text-amber-900 list-disc list-inside space-y-1">
+                {latestPlan.clarifyingQuestions.map((q, idx) => (
+                  <li key={idx}>{q}</li>
+                ))}
+              </ul>
+              {!latestPlan.approval && (
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={clarificationNote}
+                    onChange={(e) => setClarificationNote(e.target.value)}
+                    placeholder="Add clarification (e.g. Afternoon 3-5 PM, need cab)..."
+                    className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-[#1c2421]"
+                  />
+                  <button
+                    type="button"
+                    disabled={actionBusy || clarificationNote.trim().length < 2}
+                    onClick={() => handleRegeneratePlan(clarificationNote)}
+                    className="shrink-0 rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-950 disabled:opacity-50"
+                  >
+                    Answer &amp; re-run plan
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Steps */}
           <div className="space-y-2.5">
@@ -391,6 +668,39 @@ export default function RequestDetailPage() {
                       </label>
                     ))}
                   </div>
+
+                  {(() => {
+                    const selected = providers.find(
+                      (p) => p.id === selectedProviderId
+                    );
+                    if (!selected || selected.latitude == null || selected.longitude == null) {
+                      return null;
+                    }
+                    return (
+                      <div className="rounded-xl border border-[#d6ebe2] bg-white p-3 flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-[#eaf4f0] text-[#1b6b52] flex items-center justify-center shrink-0">
+                            <MapPin className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-[#1c2421]">
+                              Demo Map Preview — {selected.name}
+                            </p>
+                            <p className="text-[#55625d]">
+                              {selected.addressLabel} · Sample coords:{" "}
+                              <span className="font-mono">
+                                {selected.latitude.toFixed(4)},{" "}
+                                {selected.longitude.toFixed(4)}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-[10px] font-medium bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
+                          Mock location
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -415,6 +725,20 @@ export default function RequestDetailPage() {
                   Include transport coordination request
                 </label>
               </div>
+
+              {hasProviderStep && (
+                <label className="flex items-center gap-2 text-xs text-[#1c2421]">
+                  <input
+                    type="checkbox"
+                    checked={shareSummaryWithProvider}
+                    onChange={(e) =>
+                      setShareSummaryWithProvider(e.target.checked)
+                    }
+                  />
+                  Share non-medical scheduling summary with selected demo
+                  provider (requires PROVIDER_SUMMARY_SHARE consent)
+                </label>
+              )}
 
               <p className="text-xs text-[#55625d]">
                 Approving will notify the family coordinator (Aarav Sharma) and
@@ -511,6 +835,49 @@ export default function RequestDetailPage() {
           ))}
         </section>
       )}
+
+      {/* Family Connect: Care Circle Notes */}
+      <section className="rounded-2xl bg-white border border-[#e4dfd5] p-6 space-y-4">
+        <h2 className="text-base font-semibold">Care Circle Notes</h2>
+        <div className="space-y-2.5">
+          {(request.comments ?? []).length === 0 ? (
+            <p className="text-xs text-[#55625d]">
+              No care-circle notes yet. Leave a quick update for the family.
+            </p>
+          ) : (
+            (request.comments ?? []).map((c) => (
+              <div
+                key={c.id}
+                className="rounded-xl bg-[#faf8f5] border border-[#e4dfd5] p-3 text-xs space-y-1"
+              >
+                <div className="flex items-center justify-between text-[#55625d]">
+                  <strong className="text-[#1c2421]">
+                    {c.author.displayName}
+                  </strong>
+                  <span>{new Date(c.createdAt).toLocaleString()}</span>
+                </div>
+                <p className="text-sm text-[#1c2421]">{c.body}</p>
+              </div>
+            ))
+          )}
+        </div>
+        <form onSubmit={handlePostComment} className="flex gap-2">
+          <input
+            type="text"
+            value={commentBody}
+            onChange={(e) => setCommentBody(e.target.value)}
+            placeholder="Share a quick check-in or coordination note..."
+            className="flex-1 rounded-xl border border-[#d6cfc2] bg-[#faf8f5] px-3 py-2 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={actionBusy || !commentBody.trim()}
+            className="rounded-xl bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white hover:bg-[#14533f] disabled:opacity-50"
+          >
+            Post note
+          </button>
+        </form>
+      </section>
 
       {/* S06 Activity Timeline */}
       <section className="rounded-2xl bg-white border border-[#e4dfd5] p-6 space-y-3">

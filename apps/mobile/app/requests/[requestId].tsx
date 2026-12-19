@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -12,9 +13,11 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Info,
+  MapPin,
   ShieldCheck,
   XCircle,
 } from "lucide-react-native";
@@ -41,6 +44,7 @@ interface RequestDetail {
       id: string;
       displayName: string;
       relationshipLabel: string;
+      preferredTimeWindow?: string | null;
     };
     plans: Array<{
       id: string;
@@ -48,6 +52,7 @@ interface RequestDetail {
       summary: string;
       steps: PlanStep[];
       contextReferences: Array<{ scope: string; label: string }>;
+      clarifyingQuestions?: string[];
       safetyNote: string;
       approval: {
         id: string;
@@ -71,12 +76,21 @@ interface RequestDetail {
       createdAt: string;
       actor: { displayName: string } | null;
     }>;
+    comments?: Array<{
+      id: string;
+      body: string;
+      createdAt: string;
+      author: { id: string; displayName: string };
+    }>;
   };
   providers: Array<{
     id: string;
     name: string;
+    category?: string;
     addressLabel: string;
     availabilityLabel: string;
+    latitude?: number | null;
+    longitude?: number | null;
   }>;
 }
 
@@ -96,6 +110,10 @@ export default function RequestDetailScreen() {
     "Tomorrow, 9:30 AM - 11:00 AM"
   );
   const [needsTransport, setNeedsTransport] = useState(true);
+  const [shareSummaryWithProvider, setShareSummaryWithProvider] =
+    useState(false);
+  const [clarificationNote, setClarificationNote] = useState("");
+  const [commentBody, setCommentBody] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
@@ -105,6 +123,17 @@ export default function RequestDetailScreen() {
         persona.id
       );
       setData(res);
+      const matchingProvider =
+        res.providers.find((p) => p.category === res.request.category) ??
+        res.providers[0];
+      if (matchingProvider) {
+        setSelectedProviderId(matchingProvider.id);
+      }
+      if (res.request.requesterProfile.preferredTimeWindow) {
+        setPreferredTimeWindow(
+          `Tomorrow, ${res.request.requesterProfile.preferredTimeWindow}`
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load request");
     } finally {
@@ -166,6 +195,54 @@ export default function RequestDetailScreen() {
         <Text style={styles.title}>
           {request.normalizedSummary ?? request.originalMessage}
         </Text>
+
+        {/* Lifecycle Progress Stepper */}
+        {(() => {
+          const stages = ["Submitted", "Plan Ready", "Approved", "Completed"];
+          const activeIdx =
+            request.status === "COMPLETED"
+              ? 3
+              : request.status === "IN_PROGRESS" || request.status === "APPROVED"
+              ? 2
+              : request.plans.length > 0
+              ? 1
+              : 0;
+          const isNegative =
+            request.status === "REJECTED" || request.status === "CANCELLED";
+
+          return (
+            <View style={{ flexDirection: "row", gap: 6, paddingTop: 2 }}>
+              {stages.map((label, idx) => {
+                const done = !isNegative && idx <= activeIdx;
+                return (
+                  <View key={label} style={{ flex: 1, gap: 4 }}>
+                    <View
+                      style={{
+                        height: 5,
+                        borderRadius: 999,
+                        backgroundColor:
+                          isNegative && idx === activeIdx
+                            ? "#F87171"
+                            : done
+                            ? COLORS.primary
+                            : "#E8E3D9",
+                      }}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: done ? "700" : "500",
+                        color: done ? COLORS.primary : COLORS.inkMuted,
+                      }}
+                    >
+                      {label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })()}
         <View style={styles.quoteBox}>
           <Text style={styles.quoteLabel}>Original request</Text>
           <Text style={styles.quoteText}>“{request.originalMessage}”</Text>
@@ -173,11 +250,112 @@ export default function RequestDetailScreen() {
         <Text style={styles.meta}>
           Intent: {request.category} · Advisory urgency: {request.urgencyLabel}
         </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+          <TouchableOpacity
+            onPress={() => {
+              const task = request.tasks[0];
+              const msg = [
+                `DailyHelpz Update for ${request.requesterProfile.displayName}:`,
+                `Status: ${request.status.replace(/_/g, " ")}`,
+                `Summary: ${request.normalizedSummary ?? request.originalMessage}`,
+                ...(task
+                  ? [
+                      `Helper: ${
+                        task.assignedToUser?.displayName ?? "Coordinator"
+                      }`,
+                    ]
+                  : []),
+              ].join("\n");
+              void Share.share({ message: msg });
+            }}
+            style={styles.secondaryBtn}
+          >
+            <Text style={styles.secondaryBtnText}>Share update</Text>
+          </TouchableOpacity>
+          {!["COMPLETED", "CANCELLED"].includes(request.status) && (
+            <>
+              {!plan?.approval && (
+                <TouchableOpacity
+                  disabled={busy}
+                  onPress={() =>
+                    runAction(() =>
+                      apiFetch(
+                        `/api/assistance-requests/${request.id}/understand`,
+                        persona.id,
+                        { method: "POST", body: "{}" }
+                      )
+                    )
+                  }
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.secondaryBtnText}>Re-run plan</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                disabled={busy}
+                onPress={() =>
+                  runAction(() =>
+                    apiFetch(
+                      `/api/assistance-requests/${request.id}/cancel`,
+                      persona.id,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ reason: "Cancelled on mobile" }),
+                      }
+                    )
+                  )
+                }
+                style={styles.secondaryBtn}
+              >
+                <Text style={[styles.secondaryBtnText, { color: "#991B1B" }]}>
+                  Cancel request
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
       </View>
 
       {error && (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
+
+      {(request.urgencyLabel === "URGENT_REVIEW" ||
+        request.category === "URGENT_CONCERN") && (
+        <View
+          style={{
+            backgroundColor: COLORS.amberBg,
+            borderRadius: 16,
+            padding: 14,
+            gap: 8,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <AlertTriangle size={16} color={COLORS.amberInk} />
+            <Text style={{ fontSize: 13, fontWeight: "700", color: COLORS.amberInk }}>
+              Urgent Safety Guidance
+            </Text>
+          </View>
+          <Text style={{ fontSize: 12, color: COLORS.amberInk, lineHeight: 17 }}>
+            For immediate danger, contact local emergency services (911 / 112)
+            directly. DailyHelpz cannot place real emergency calls.
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.push("/emergency-demo")}
+            style={{
+              alignSelf: "flex-start",
+              backgroundColor: COLORS.amberInk,
+              borderRadius: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+              Open Urgent Demo (404Error)
+            </Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -206,6 +384,62 @@ export default function RequestDetailScreen() {
               </Text>
             ))}
           </View>
+
+          {plan.clarifyingQuestions && plan.clarifyingQuestions.length > 0 && (
+            <View
+              style={{
+                backgroundColor: COLORS.amberBg,
+                borderRadius: 12,
+                padding: 12,
+                gap: 6,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.amberInk }}>
+                Clarifying questions
+              </Text>
+              {plan.clarifyingQuestions.map((q, idx) => (
+                <Text key={idx} style={{ fontSize: 12, color: COLORS.amberInk }}>
+                  • {q}
+                </Text>
+              ))}
+              {!plan.approval && (
+                <View style={{ gap: 8, marginTop: 4 }}>
+                  <TextInput
+                    value={clarificationNote}
+                    onChangeText={setClarificationNote}
+                    placeholder="Add clarification..."
+                    style={styles.input}
+                  />
+                  <TouchableOpacity
+                    disabled={busy || clarificationNote.trim().length < 2}
+                    onPress={() =>
+                      runAction(async () => {
+                        await apiFetch(
+                          `/api/assistance-requests/${request.id}/understand`,
+                          persona.id,
+                          {
+                            method: "POST",
+                            body: JSON.stringify({
+                              clarificationNote: clarificationNote.trim(),
+                            }),
+                          }
+                        );
+                        setClarificationNote("");
+                      })
+                    }
+                    style={[
+                      styles.secondaryBtn,
+                      { alignSelf: "flex-start", backgroundColor: COLORS.amberInk },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                      Answer &amp; Re-run Plan
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          )}
 
           <View style={{ gap: 8 }}>
             {plan.steps.map((s, idx) => (
@@ -263,6 +497,40 @@ export default function RequestDetailScreen() {
                       </TouchableOpacity>
                     );
                   })}
+
+                  {(() => {
+                    const selected = providers.find(
+                      (p) => p.id === selectedProviderId
+                    );
+                    if (!selected || selected.latitude == null || selected.longitude == null) {
+                      return null;
+                    }
+                    return (
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 10,
+                          backgroundColor: COLORS.surface,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: COLORS.borderTint,
+                          padding: 10,
+                        }}
+                      >
+                        <MapPin size={16} color={COLORS.primary} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: COLORS.ink }}>
+                            Demo Map Preview — {selected.name}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: COLORS.inkMuted }}>
+                            Sample coords: {selected.latitude.toFixed(4)},{" "}
+                            {selected.longitude.toFixed(4)}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })()}
                 </View>
               )}
 
@@ -281,6 +549,19 @@ export default function RequestDetailScreen() {
                   trackColor={{ true: COLORS.primary }}
                 />
               </View>
+
+              {showProviders && (
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.label, { flex: 1 }]}>
+                    Share summary with demo provider
+                  </Text>
+                  <Switch
+                    value={shareSummaryWithProvider}
+                    onValueChange={setShareSummaryWithProvider}
+                    trackColor={{ true: COLORS.primary }}
+                  />
+                </View>
+              )}
 
               {error && (
                 <View style={styles.errorBox}>
@@ -317,6 +598,7 @@ export default function RequestDetailScreen() {
                           selectedProviderId,
                           preferredTimeWindow,
                           needsTransport,
+                          shareSummaryWithProvider,
                         }),
                       })
                     )
@@ -431,6 +713,51 @@ export default function RequestDetailScreen() {
           ))}
         </View>
       )}
+
+      {/* Care Circle Notes */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Care Circle Notes</Text>
+        {(request.comments ?? []).length === 0 ? (
+          <Text style={styles.meta}>No care-circle notes yet.</Text>
+        ) : (
+          (request.comments ?? []).map((c) => (
+            <View key={c.id} style={styles.quoteBox}>
+              <Text style={styles.quoteLabel}>
+                {c.author.displayName} ·{" "}
+                {new Date(c.createdAt).toLocaleTimeString()}
+              </Text>
+              <Text style={styles.quoteText}>{c.body}</Text>
+            </View>
+          ))
+        )}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <TextInput
+            value={commentBody}
+            onChangeText={setCommentBody}
+            placeholder="Post a care-circle note..."
+            style={[styles.input, { flex: 1 }]}
+          />
+          <TouchableOpacity
+            disabled={busy || !commentBody.trim()}
+            onPress={() =>
+              runAction(async () => {
+                await apiFetch(
+                  `/api/assistance-requests/${request.id}/comments`,
+                  persona.id,
+                  {
+                    method: "POST",
+                    body: JSON.stringify({ body: commentBody.trim() }),
+                  }
+                );
+                setCommentBody("");
+              })
+            }
+            style={[styles.completeBtn, { paddingHorizontal: 14 }]}
+          >
+            <Text style={styles.completeBtnText}>Post</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {/* Timeline */}
       <View style={styles.card}>

@@ -1,7 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
+  CancelRequestInputSchema,
   CreateAssistanceRequestInputSchema,
+  CreateRequestCommentInputSchema,
+  UnderstandRequestInputSchema,
   type ConsentScope,
 } from "@dailyhelpz/contracts";
 import type { Prisma } from "@prisma/client";
@@ -80,6 +83,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
             displayName: true,
             relationshipLabel: true,
             preferredContactMethod: true,
+            preferredTimeWindow: true,
           },
         },
         plans: {
@@ -105,6 +109,12 @@ export async function registerRequestRoutes(app: FastifyInstance) {
           },
           orderBy: { createdAt: "desc" },
         },
+        comments: {
+          include: {
+            author: { select: { id: true, displayName: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        },
       },
     });
 
@@ -118,11 +128,29 @@ export async function registerRequestRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
     });
 
-    return { request, providers };
+    const activeGrants = await getActiveConsentGrants(
+      request.familyId,
+      request.requesterProfileId
+    );
+    const canReadNotes = hasActiveScope(activeGrants, "ASSISTANCE_NOTES");
+
+    return {
+      request: {
+        ...request,
+        requesterProfile: {
+          ...request.requesterProfile,
+          preferredTimeWindow: canReadNotes
+            ? request.requesterProfile.preferredTimeWindow
+            : null,
+        },
+      },
+      providers,
+    };
   });
 
   app.post("/api/assistance-requests/:requestId/understand", async (req) => {
     const { requestId } = RequestParamsSchema.parse(req.params);
+    const body = UnderstandRequestInputSchema.parse(req.body ?? {});
     const actorUserId = await resolveActorUserId(req);
 
     const request = await prisma.assistanceRequest.findUnique({
@@ -150,8 +178,12 @@ export async function registerRequestRoutes(app: FastifyInstance) {
     );
     const canReadNotes = hasActiveScope(activeGrants, "ASSISTANCE_NOTES");
 
+    const effectiveMessage = body.clarificationNote
+      ? `${request.originalMessage}\nClarification: ${body.clarificationNote}`
+      : request.originalMessage;
+
     const rawPlan = await aiAdapter.generatePlan({
-      originalMessage: request.originalMessage,
+      originalMessage: effectiveMessage,
       requestedCategory:
         request.category === "GENERAL_ASSISTANCE"
           ? undefined
@@ -227,5 +259,97 @@ export async function registerRequestRoutes(app: FastifyInstance) {
       },
     };
   });
+
+  app.post("/api/assistance-requests/:requestId/cancel", async (req) => {
+    const { requestId } = RequestParamsSchema.parse(req.params);
+    const body = CancelRequestInputSchema.parse(req.body ?? {});
+    const actorUserId = await resolveActorUserId(req);
+
+    const request = await prisma.assistanceRequest.findUnique({
+      where: { id: requestId },
+    });
+    if (!request) {
+      throw new AppError(404, "REQUEST_NOT_FOUND", "Assistance request not found.");
+    }
+    await assertFamilyMember(request.familyId, actorUserId);
+
+    if (request.status === "COMPLETED" || request.status === "CANCELLED") {
+      throw new AppError(
+        409,
+        "REQUEST_FINALIZED",
+        `Cannot cancel a request with status ${request.status}.`
+      );
+    }
+
+    const [updatedRequest] = await prisma.$transaction([
+      prisma.assistanceRequest.update({
+        where: { id: request.id },
+        data: { status: "CANCELLED" },
+      }),
+      prisma.coordinationTask.updateMany({
+        where: {
+          requestId: request.id,
+          status: { in: ["PENDING", "IN_PROGRESS"] },
+        },
+        data: { status: "CANCELLED" },
+      }),
+    ]);
+
+    await recordActivity({
+      familyId: request.familyId,
+      requestId: request.id,
+      actorUserId,
+      eventType: "PLAN_REJECTED",
+      summary: body.reason
+        ? `Request cancelled: ${body.reason}`
+        : "Assistance request cancelled by family member.",
+      metadata: { action: "REQUEST_CANCELLED" },
+    });
+
+    return { request: updatedRequest };
+  });
+
+  app.post(
+    "/api/assistance-requests/:requestId/comments",
+    async (req, reply) => {
+      const { requestId } = RequestParamsSchema.parse(req.params);
+      const body = CreateRequestCommentInputSchema.parse(req.body);
+      const actorUserId = await resolveActorUserId(req);
+
+      const request = await prisma.assistanceRequest.findUnique({
+        where: { id: requestId },
+      });
+      if (!request) {
+        throw new AppError(
+          404,
+          "REQUEST_NOT_FOUND",
+          "Assistance request not found."
+        );
+      }
+      await assertFamilyMember(request.familyId, actorUserId);
+
+      const comment = await prisma.requestComment.create({
+        data: {
+          requestId: request.id,
+          authorUserId: actorUserId,
+          body: body.body,
+        },
+        include: {
+          author: { select: { id: true, displayName: true } },
+        },
+      });
+
+      await recordActivity({
+        familyId: request.familyId,
+        requestId: request.id,
+        actorUserId,
+        eventType: "NOTIFICATION_SENT",
+        summary: `${comment.author.displayName} posted a care-circle note.`,
+        metadata: { channel: "family-connect-comment", commentId: comment.id },
+      });
+
+      return reply.status(201).send({ comment });
+    }
+  );
 }
 

@@ -139,6 +139,7 @@ export const ApprovePlanInputSchema = z.object({
   selectedProviderId: z.string().min(1).optional(),
   preferredTimeWindow: z.string().trim().max(120).optional(),
   needsTransport: z.boolean().optional(),
+  shareSummaryWithProvider: z.boolean().optional(),
 });
 export type ApprovePlanInput = z.infer<typeof ApprovePlanInputSchema>;
 
@@ -152,6 +153,45 @@ export const ReassignTaskInputSchema = z.object({
   reason: z.string().trim().max(240).optional(),
 });
 export type ReassignTaskInput = z.infer<typeof ReassignTaskInputSchema>;
+
+export const UpdateMemberProfileInputSchema = z.object({
+  preferredContactMethod: z.string().trim().min(2).max(160).optional(),
+  preferredClinicLabel: z.string().trim().max(160).nullable().optional(),
+  accessibilityNeeds: z.string().trim().max(240).nullable().optional(),
+  preferredTimeWindow: z.string().trim().max(120).nullable().optional(),
+  assistanceNotes: z.string().trim().max(500).nullable().optional(),
+});
+export type UpdateMemberProfileInput = z.infer<
+  typeof UpdateMemberProfileInputSchema
+>;
+
+export const CancelRequestInputSchema = z.object({
+  reason: z.string().trim().max(300).optional(),
+});
+export type CancelRequestInput = z.infer<typeof CancelRequestInputSchema>;
+
+export const UnderstandRequestInputSchema = z.object({
+  clarificationNote: z.string().trim().min(2).max(400).optional(),
+});
+export type UnderstandRequestInput = z.infer<
+  typeof UnderstandRequestInputSchema
+>;
+
+export const CreateRequestCommentInputSchema = z.object({
+  body: z.string().trim().min(1).max(500),
+});
+export type CreateRequestCommentInput = z.infer<
+  typeof CreateRequestCommentInputSchema
+>;
+
+export const CreateRoutineCheckInInputSchema = z.object({
+  label: z.string().trim().min(2).max(120),
+  status: z.enum(["COMPLETED", "SKIPPED", "NEEDS_FOLLOW_UP"]).default("COMPLETED"),
+  note: z.string().trim().max(300).optional(),
+});
+export type CreateRoutineCheckInInput = z.infer<
+  typeof CreateRoutineCheckInInputSchema
+>;
 
 export const SimulateEmergencyInputSchema = z.object({
   familyId: z.string().min(1),

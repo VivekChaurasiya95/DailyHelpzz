@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,18 +27,43 @@ export default function FamilyTab() {
   const router = useRouter();
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiFetch<{ members: MemberItem[] }>(
-      `/api/families/${DEFAULT_FAMILY_ID}/members`,
-      persona.id
-    )
-      .then((res) => setMembers(res.members))
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const res = await apiFetch<{ members: MemberItem[] }>(
+        `/api/families/${DEFAULT_FAMILY_ID}/members`,
+        persona.id
+      );
+      setMembers(res.members);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load members");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, [persona.id]);
 
+  useEffect(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            void load();
+          }}
+        />
+      }
+    >
       <Text style={styles.title}>Family &amp; Consents</Text>
       <Text style={styles.sub}>
         Manage scoped, revocable permissions for each family member.
@@ -45,6 +71,27 @@ export default function FamilyTab() {
 
       {loading ? (
         <ActivityIndicator color={COLORS.primary} style={{ marginTop: 24 }} />
+      ) : error ? (
+        <View style={styles.card}>
+          <Text style={{ fontSize: 13, color: COLORS.roseInk }}>{error}</Text>
+          <TouchableOpacity
+            onPress={() => {
+              setLoading(true);
+              void load();
+            }}
+            style={{
+              alignSelf: "flex-start",
+              backgroundColor: COLORS.primary,
+              borderRadius: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+              Retry
+            </Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         members.map((m) => {
           const activeCount = m.consents.filter(

@@ -37,7 +37,44 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
       );
 
     if (isUrgent) {
+      const isHousehold =
+      input.requestedCategory === "HOUSEHOLD_HELP" ||
+      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
+        msg
+      );
+
+    if (isHousehold) {
       return AssistancePlanOutputSchema.parse({
+        intent: "HOUSEHOLD_HELP",
+        summary: `Coordinate household assistance for ${input.requesterName}.`,
+        urgencyLabel: "NORMAL",
+        clarifyingQuestions: [
+          "Which day and time window works best for someone to help at home?",
+        ],
+        steps: [
+          {
+            type: "CONFIRM_TIME_WINDOW",
+            title: "Confirm preferred home-visit window",
+            description:
+              "Confirm when household help is needed and any access instructions.",
+            requiresApproval: false,
+          },
+          {
+            type: "NOTIFY_FAMILY_COORDINATOR",
+            title: "Notify family coordinator or trusted contact",
+            description:
+              "Share the approved household help request so a family member or trusted neighbor can claim it.",
+            requiresApproval: true,
+            requiredConsentScope: "CONTACT_COORDINATION",
+          },
+        ],
+        contextUsed: this.buildContextUsed(input),
+        safetyNote:
+          "No external service is contacted until a family member explicitly approves the plan.",
+      });
+    }
+
+    return AssistancePlanOutputSchema.parse({
         intent: "URGENT_CONCERN",
         summary: `Urgent concern reported by ${input.requesterName}: review immediate safety guidance and confirm emergency contact notification.`,
         urgencyLabel: "URGENT_REVIEW",
@@ -68,7 +105,44 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
 
     if (isMedicalVisit) {
       const hasNotes = Boolean(input.consentedAssistanceNotes);
+      const isHousehold =
+      input.requestedCategory === "HOUSEHOLD_HELP" ||
+      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
+        msg
+      );
+
+    if (isHousehold) {
       return AssistancePlanOutputSchema.parse({
+        intent: "HOUSEHOLD_HELP",
+        summary: `Coordinate household assistance for ${input.requesterName}.`,
+        urgencyLabel: "NORMAL",
+        clarifyingQuestions: [
+          "Which day and time window works best for someone to help at home?",
+        ],
+        steps: [
+          {
+            type: "CONFIRM_TIME_WINDOW",
+            title: "Confirm preferred home-visit window",
+            description:
+              "Confirm when household help is needed and any access instructions.",
+            requiresApproval: false,
+          },
+          {
+            type: "NOTIFY_FAMILY_COORDINATOR",
+            title: "Notify family coordinator or trusted contact",
+            description:
+              "Share the approved household help request so a family member or trusted neighbor can claim it.",
+            requiresApproval: true,
+            requiredConsentScope: "CONTACT_COORDINATION",
+          },
+        ],
+        contextUsed: this.buildContextUsed(input),
+        safetyNote:
+          "No external service is contacted until a family member explicitly approves the plan.",
+      });
+    }
+
+    return AssistancePlanOutputSchema.parse({
         intent: "MEDICAL_VISIT_COORDINATION",
         summary: `Help arrange a non-emergency clinic visit for ${input.requesterName}.`,
         urgencyLabel: "NORMAL",
@@ -108,6 +182,18 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
             requiresApproval: true,
             requiredConsentScope: "CONTACT_COORDINATION",
           },
+          ...(input.availableConsentScopes.includes("PROVIDER_SUMMARY_SHARE")
+            ? [
+                {
+                  type: "SHARE_SUMMARY_WITH_PROVIDER" as const,
+                  title: "Share non-medical visit summary with selected clinic (Demo)",
+                  description:
+                    "Send only approved scheduling and accessibility preferences to the selected demo clinic.",
+                  requiresApproval: true,
+                  requiredConsentScope: "PROVIDER_SUMMARY_SHARE" as const,
+                },
+              ]
+            : []),
         ],
         contextUsed: this.buildContextUsed(input),
         safetyNote:
@@ -120,7 +206,44 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
       /\b(ride|cab|taxi|transport|drive|pickup|drop)\b/.test(msg);
 
     if (isTransport) {
+      const isHousehold =
+      input.requestedCategory === "HOUSEHOLD_HELP" ||
+      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
+        msg
+      );
+
+    if (isHousehold) {
       return AssistancePlanOutputSchema.parse({
+        intent: "HOUSEHOLD_HELP",
+        summary: `Coordinate household assistance for ${input.requesterName}.`,
+        urgencyLabel: "NORMAL",
+        clarifyingQuestions: [
+          "Which day and time window works best for someone to help at home?",
+        ],
+        steps: [
+          {
+            type: "CONFIRM_TIME_WINDOW",
+            title: "Confirm preferred home-visit window",
+            description:
+              "Confirm when household help is needed and any access instructions.",
+            requiresApproval: false,
+          },
+          {
+            type: "NOTIFY_FAMILY_COORDINATOR",
+            title: "Notify family coordinator or trusted contact",
+            description:
+              "Share the approved household help request so a family member or trusted neighbor can claim it.",
+            requiresApproval: true,
+            requiredConsentScope: "CONTACT_COORDINATION",
+          },
+        ],
+        contextUsed: this.buildContextUsed(input),
+        safetyNote:
+          "No external service is contacted until a family member explicitly approves the plan.",
+      });
+    }
+
+    return AssistancePlanOutputSchema.parse({
         intent: "TRANSPORT_ASSISTANCE",
         summary: `Coordinate local transport assistance for ${input.requesterName}.`,
         urgencyLabel: "NORMAL",
@@ -145,6 +268,43 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
         contextUsed: this.buildContextUsed(input),
         safetyNote:
           "Sample transport options are demo data. Approval is required before notifying a coordinator.",
+      });
+    }
+
+    const isHousehold =
+      input.requestedCategory === "HOUSEHOLD_HELP" ||
+      /\b(grocery|groceries|meal|clean|cleaning|laundry|errand|household|repair|plumbing|electrician|delivery)\b/.test(
+        msg
+      );
+
+    if (isHousehold) {
+      return AssistancePlanOutputSchema.parse({
+        intent: "HOUSEHOLD_HELP",
+        summary: `Coordinate household assistance for ${input.requesterName}.`,
+        urgencyLabel: "NORMAL",
+        clarifyingQuestions: [
+          "Which day and time window works best for someone to help at home?",
+        ],
+        steps: [
+          {
+            type: "CONFIRM_TIME_WINDOW",
+            title: "Confirm preferred home-visit window",
+            description:
+              "Confirm when household help is needed and any access instructions.",
+            requiresApproval: false,
+          },
+          {
+            type: "NOTIFY_FAMILY_COORDINATOR",
+            title: "Notify family coordinator or trusted contact",
+            description:
+              "Share the approved household help request so a family member or trusted neighbor can claim it.",
+            requiresApproval: true,
+            requiredConsentScope: "CONTACT_COORDINATION",
+          },
+        ],
+        contextUsed: this.buildContextUsed(input),
+        safetyNote:
+          "No external service is contacted until a family member explicitly approves the plan.",
       });
     }
 
@@ -186,9 +346,145 @@ export class DeterministicFallbackAdapter implements AiPlanAdapter {
   }
 }
 
+const SYSTEM_PROMPT = [
+  "You are DailyHelpz's family care coordination planner.",
+  "Return ONLY valid JSON matching the exact schema: { intent, summary, urgencyLabel, clarifyingQuestions, steps, contextUsed, safetyNote }.",
+  "Allowed intent: MEDICAL_VISIT_COORDINATION, TRANSPORT_ASSISTANCE, HOUSEHOLD_HELP, URGENT_CONCERN, GENERAL_ASSISTANCE.",
+  "Allowed urgencyLabel: LOW, NORMAL, ELEVATED, URGENT_REVIEW.",
+  "Allowed step types: SHOW_PROVIDER_OPTIONS, CONFIRM_TIME_WINDOW, ASK_TRANSPORT_NEED, NOTIFY_FAMILY_COORDINATOR, SHARE_SUMMARY_WITH_PROVIDER.",
+  "Never diagnose medical conditions or claim emergency dispatch. Always set requiresApproval=true on NOTIFY_FAMILY_COORDINATOR and SHARE_SUMMARY_WITH_PROVIDER.",
+].join(" ");
+
+export class ExternalLlmPlanAdapter implements AiPlanAdapter {
+  public readonly name: string;
+  private readonly fallback = new DeterministicFallbackAdapter();
+
+  constructor(
+    private readonly provider: "gemini" | "openai",
+    private readonly apiKey: string,
+    private readonly model?: string
+  ) {
+    this.name = `${provider}-with-fallback`;
+  }
+
+  async generatePlan(
+    input: PlanGenerationInput
+  ): Promise<AssistancePlanOutput> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+
+    try {
+      const userPrompt = JSON.stringify({
+        originalMessage: input.originalMessage,
+        requestedCategory: input.requestedCategory ?? null,
+        requesterName: input.requesterName,
+        preferredContactMethod: input.preferredContactMethod,
+        consentedAssistanceNotes: input.consentedAssistanceNotes ?? null,
+        availableConsentScopes: input.availableConsentScopes,
+      });
+
+      const rawText =
+        this.provider === "gemini"
+          ? await this.callGemini(userPrompt, controller.signal)
+          : await this.callOpenAi(userPrompt, controller.signal);
+
+      const cleaned = rawText
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim();
+
+      return AssistancePlanOutputSchema.parse(JSON.parse(cleaned));
+    } catch {
+      return this.fallback.generatePlan(input);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private async callGemini(
+    userPrompt: string,
+    signal: AbortSignal
+  ): Promise<string> {
+    const modelName = this.model || "gemini-2.0-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: `${SYSTEM_PROMPT}\n\nInput:\n${userPrompt}` }],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.2,
+        },
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Gemini HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) {
+      throw new Error("Empty Gemini response");
+    }
+    return text;
+  }
+
+  private async callOpenAi(
+    userPrompt: string,
+    signal: AbortSignal
+  ): Promise<string> {
+    const modelName = this.model || "gpt-4o-mini";
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      signal,
+      body: JSON.stringify({
+        model: modelName,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`OpenAI HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const text = json.choices?.[0]?.message?.content;
+    if (!text) {
+      throw new Error("Empty OpenAI response");
+    }
+    return text;
+  }
+}
+
 export function createAiPlanAdapter(): AiPlanAdapter {
-  // For the hackathon MVP, default to deterministic fallback when no external key is provided.
-  // External LLM adapters can be plugged in here behind the same AiPlanAdapter interface.
+  const provider = process.env.AI_PROVIDER;
+  const apiKey = process.env.AI_API_KEY?.trim();
+  const model = process.env.AI_MODEL?.trim();
+
+  if ((provider === "gemini" || provider === "openai") && apiKey) {
+    return new ExternalLlmPlanAdapter(provider, apiKey, model);
+  }
+
   return new DeterministicFallbackAdapter();
 }
 
