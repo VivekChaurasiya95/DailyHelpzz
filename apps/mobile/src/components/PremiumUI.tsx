@@ -39,7 +39,15 @@ interface TabBarLikeProps {
     index: number;
     routes: Array<{ key: string; name: string }>;
   };
-  navigation: {
+  emitter?: {
+    emit: (event: {
+      type: "tabPress";
+      target: string;
+      canPreventDefault: true;
+    }) => { defaultPrevented?: boolean };
+  };
+  navigateToTab?: (routeKey: string) => void;
+  navigation?: {
     emit: (event: {
       type: "tabPress";
       target: string;
@@ -292,7 +300,12 @@ export function ScreenHeader({
  * Quiet 5-slot bottom navigation bar:
  * Home | Requests | (+) New Request | Activity | Family
  */
-export function FloatingTabBar({ state, navigation }: TabBarLikeProps) {
+export function FloatingTabBar({
+  state,
+  emitter,
+  navigateToTab,
+  navigation,
+}: TabBarLikeProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const activeRouteName = state.routes[state.index]?.name;
@@ -301,14 +314,24 @@ export function FloatingTabBar({ state, navigation }: TabBarLikeProps) {
     const route = state.routes.find((r) => r.name === routeName);
     if (!route) return;
     const isFocused = activeRouteName === routeName;
-    const event = navigation.emit({
-      type: "tabPress",
-      target: route.key,
-      canPreventDefault: true,
-    });
-    if (!isFocused && !event.defaultPrevented) {
+    const event = emitter
+      ? emitter.emit({
+          type: "tabPress",
+          target: route.key,
+          canPreventDefault: true,
+        })
+      : navigation?.emit({
+          type: "tabPress",
+          target: route.key,
+          canPreventDefault: true,
+        });
+    if (!isFocused && !event?.defaultPrevented) {
       safeHaptic();
-      navigation.navigate(route.name);
+      if (navigateToTab) {
+        navigateToTab(route.key);
+      } else {
+        navigation?.navigate(route.name);
+      }
     }
   };
 
