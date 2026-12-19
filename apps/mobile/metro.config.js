@@ -14,9 +14,19 @@ config.resolver.nodeModulesPaths = [
 
 const singletonPackages = ["react", "react-dom", "react-native", "react-native-web"];
 const projectOrigin = path.join(projectRoot, "package.json");
+const unstableShimPath = path.join(projectRoot, "unstable-internals-shim.js");
 
 const originalResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    moduleName === "react-native/unstable-internals-do-not-use" &&
+    context.originModulePath !== unstableShimPath
+  ) {
+    return {
+      filePath: unstableShimPath,
+      type: "sourceFile",
+    };
+  }
   const isSingleton = singletonPackages.some(
     (pkg) => moduleName === pkg || moduleName.startsWith(`${pkg}/`)
   );
