@@ -21,7 +21,8 @@ const app = Fastify({
 
 await app.register(cors, {
   origin: [
-    env.APP_BASE_URL,
+    ...env.APP_BASE_URL.split(",").map((s) => s.trim()).filter(Boolean),
+    /\.vercel\.app$/,
     "http://localhost:3000",
     "http://localhost:8081",
     "http://127.0.0.1:3000",
