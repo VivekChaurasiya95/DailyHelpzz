@@ -11,7 +11,7 @@ export default function OlaMap(props: OlaMapProps) {
   }), [props.places, props.location]);
   return <View style={{ height: 300, borderRadius: 16, overflow: "hidden" }}>
     <WebView source={{ html }} originWhitelist={["*"]} javaScriptEnabled
-      onShouldStartLoadWithRequest={request => request.url === "about:blank"}
+      onShouldStartLoadWithRequest={(request: { url: string }) => request.url === "about:blank"}
       style={{ flex: 1 }} scrollEnabled={false} />
   </View>;
 }

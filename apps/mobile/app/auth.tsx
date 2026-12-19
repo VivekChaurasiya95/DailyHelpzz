@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Users, Wrench } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic } from "@/components/PremiumUI";
 
@@ -95,7 +95,7 @@ export default function AuthScreen() {
             user: { id: string; displayName: string };
             family: { id: string; name: string } | null;
             profileId: string | null;
-          }>("/api/auth/user/signup", "user_aarav", {
+          }>("/api/auth/user/signup", "", {
             method: "POST",
             body: JSON.stringify({
               displayName: displayName.trim(),
@@ -122,7 +122,7 @@ export default function AuthScreen() {
               profileId: res.profileId ?? "prof_meera",
               initials: initials || "FM",
             },
-            res.family?.id ?? DEFAULT_FAMILY_ID
+            res.family?.id ?? null
           );
           router.replace("/");
           return;
@@ -132,7 +132,7 @@ export default function AuthScreen() {
           user: { id: string; displayName: string };
           family: { id: string; name: string } | null;
           profileId: string | null;
-        }>("/api/auth/user/login", "user_aarav", {
+        }>("/api/auth/user/login", "", {
           method: "POST",
           body: JSON.stringify({ email: email.trim(), password }),
         });
@@ -153,7 +153,7 @@ export default function AuthScreen() {
             profileId: res.profileId ?? "prof_meera",
             initials: initials || "FM",
           },
-          res.family?.id ?? DEFAULT_FAMILY_ID
+          res.family?.id ?? null
         );
         router.replace("/");
         return;
@@ -169,7 +169,7 @@ export default function AuthScreen() {
             serviceTag: string;
             phoneLabel: string;
           };
-        }>("/api/auth/provider/signup", "user_aarav", {
+        }>("/api/auth/provider/signup", "", {
           method: "POST",
           body: JSON.stringify({
             name: providerName.trim(),
@@ -198,7 +198,7 @@ export default function AuthScreen() {
           serviceTag: string;
           phoneLabel: string;
         };
-      }>("/api/auth/provider/login", "user_aarav", {
+      }>("/api/auth/provider/login", "", {
         method: "POST",
         body: JSON.stringify({ email: email.trim(), password }),
       });
@@ -306,11 +306,11 @@ export default function AuthScreen() {
               style={styles.input}
             />
 
-            <Text style={styles.label}>Create a Family Name (optional)</Text>
+            <Text style={styles.label}>Create a Family Name</Text>
             <TextInput
               value={familyName}
               onChangeText={setFamilyName}
-              placeholder="e.g., Verma Family (leave blank for Sharma demo)"
+              placeholder="e.g., Verma Family"
               style={styles.input}
             />
 

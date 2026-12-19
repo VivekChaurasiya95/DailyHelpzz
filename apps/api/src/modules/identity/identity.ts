@@ -1,17 +1,26 @@
 import type { FastifyRequest } from "fastify";
-import { AppError, DEMO_USERS } from "@dailyhelpz/shared";
+import { AppError } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 
 export async function resolveActorUserId(req: FastifyRequest): Promise<string> {
-  const headerVal = req.headers["x-demo-user-id"];
+  const headerVal =
+    req.headers["x-user-id"] ?? req.headers["x-demo-user-id"];
   const userId =
     typeof headerVal === "string" && headerVal.trim().length > 0
       ? headerVal.trim()
-      : DEMO_USERS.AARAV;
+      : null;
+
+  if (!userId) {
+    throw new AppError(
+      401,
+      "AUTH_REQUIRED",
+      "Please sign in as a family member to continue."
+    );
+  }
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
-    throw new AppError(401, "INVALID_ACTOR", `Unknown demo actor: ${userId}`);
+    throw new AppError(401, "INVALID_ACTOR", `Unknown user account: ${userId}`);
   }
   return user.id;
 }
@@ -32,4 +41,3 @@ export async function assertFamilyMember(
   }
   return { role: membership.role };
 }
-

@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { PhoneCall, ShieldAlert } from "lucide-react-native";
-import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   COLORS,
   DARK_SHADOW,
@@ -33,9 +33,9 @@ interface SimulationResult {
 }
 
 export default function EmergencyDemoScreen() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [summary, setSummary] = useState(
-    "Meera reported feeling dizzy and asked for a family check-in."
+    "Family member reported feeling dizzy and asked for a check-in."
   );
   const [confirmed, setConfirmed] = useState(false);
   const [includeLocation, setIncludeLocation] = useState(false);
@@ -60,8 +60,8 @@ export default function EmergencyDemoScreen() {
         {
           method: "POST",
           body: JSON.stringify({
-            familyId: DEFAULT_FAMILY_ID,
-            requesterProfileId: "prof_meera",
+            familyId,
+            requesterProfileId: persona.profileId,
             situationSummary: summary,
             confirmedContactShare: confirmed,
             includeLocationIfConsented: includeLocation,

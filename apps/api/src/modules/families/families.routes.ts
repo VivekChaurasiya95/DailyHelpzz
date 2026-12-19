@@ -189,6 +189,22 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
     return { providers };
   });
 
+  app.get("/api/providers/nearby", async (req) => {
+    const { lat, lng } = NearbyQuerySchema.parse(req.query);
+    const providers = await prisma.provider.findMany();
+    const withDistance = providers
+      .map((p) => ({
+        ...p,
+        distanceKm:
+          p.latitude != null && p.longitude != null
+            ? haversineKm(lat, lng, p.latitude, p.longitude)
+            : null,
+      }))
+      .sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
+
+    return { origin: { lat, lng }, providers: withDistance };
+  });
+
   app.get("/api/families/:familyId/providers/nearby", async (req) => {
     const { familyId } = FamilyParamsSchema.parse(req.params);
     const { lat, lng } = NearbyQuerySchema.parse(req.query);

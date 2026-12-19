@@ -57,7 +57,7 @@ export default function NearbyServicesTab() {
       const gps = await getCurrentGpsCoords();
       setCoords(gps);
       const res = await apiFetch<{ providers: NearbyProvider[] }>(
-        `/api/families/${familyId}/providers/nearby?lat=${gps.lat}&lng=${gps.lng}`,
+        `/api/providers/nearby?lat=${gps.lat}&lng=${gps.lng}`,
         persona.id
       );
       setProviders(res.providers);
@@ -66,14 +66,14 @@ export default function NearbyServicesTab() {
     } finally {
       setLoading(false);
     }
-  }, [persona.id, familyId]);
+  }, [persona.id]);
 
   useEffect(() => {
     void loadNearby();
   }, [loadNearby]);
 
   const handleSavePhone = async (providerId: string) => {
-    if (phoneDraft.trim().length < 5) return;
+    if (phoneDraft.trim().length < 5 || !familyId) return;
     safeHaptic();
     await apiFetch(
       `/api/families/${familyId}/providers/${providerId}`,

@@ -54,6 +54,12 @@ export default function FamilyTab() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (!persona.id || !familyId) {
+      setMembers([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const res = await apiFetch<{ members: MemberItem[] }>(
         `/api/families/${familyId}/members`,

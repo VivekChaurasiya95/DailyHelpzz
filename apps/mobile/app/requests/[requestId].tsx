@@ -588,17 +588,21 @@ export default function RequestDetailScreen() {
                 <TouchableOpacity
                   disabled={busy}
                   onPress={() =>
-                    runAction(() =>
-                      apiFetch(`/api/plans/${plan.id}/approve`, persona.id, {
+                    runAction(async () => {
+                      const gps = await getCurrentGpsCoords();
+                      return apiFetch(`/api/plans/${plan.id}/approve`, persona.id, {
                         method: "POST",
                         body: JSON.stringify({
                           selectedProviderId,
+                          autoMatchNearest: true,
+                          latitude: gps.lat,
+                          longitude: gps.lng,
                           preferredTimeWindow,
                           needsTransport,
                           shareSummaryWithProvider,
                         }),
-                      })
-                    )
+                      });
+                    })
                   }
                   style={styles.approveBtn}
                 >

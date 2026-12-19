@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState } from "react";
 import { Platform } from "react-native";
-import { DEMO_FAMILY_ID, DEMO_USERS } from "@dailyhelpz/shared";
 
 const DEFAULT_HOST =
   Platform.OS === "android" ? "http://10.0.2.2:3001" : "http://localhost:3001";
@@ -11,7 +10,7 @@ const envApiUrl = (
 
 export const API_BASE_URL = envApiUrl ?? DEFAULT_HOST;
 
-export interface DemoPersona {
+export interface AuthUser {
   id: string;
   name: string;
   shortName: string;
@@ -27,59 +26,31 @@ export interface ProviderSession {
   phoneLabel: string;
 }
 
-export const DEMO_PERSONAS: DemoPersona[] = [
-  {
-    id: DEMO_USERS.AARAV,
-    name: "Aarav Sharma",
-    shortName: "Aarav",
-    roleLabel: "Adult Child · Coordinator",
-    profileId: "prof_aarav",
-    initials: "AS",
-  },
-  {
-    id: DEMO_USERS.MEERA,
-    name: "Meera Sharma",
-    shortName: "Meera",
-    roleLabel: "Elderly Parent · Member",
-    profileId: "prof_meera",
-    initials: "MS",
-  },
-  {
-    id: DEMO_USERS.PRIYA,
-    name: "Priya Nair",
-    shortName: "Priya",
-    roleLabel: "Trusted Neighbor",
-    profileId: "prof_priya",
-    initials: "PN",
-  },
-  {
-    id: DEMO_USERS.ROHAN,
-    name: "Rohan Sharma",
-    shortName: "Rohan",
-    roleLabel: "Adult Child · Member",
-    profileId: "prof_rohan",
-    initials: "RS",
-  },
-];
-
-export const DEFAULT_FAMILY_ID = DEMO_FAMILY_ID;
+const GUEST_USER: AuthUser = {
+  id: "",
+  name: "Guest",
+  shortName: "Guest",
+  roleLabel: "Sign in to get started",
+  profileId: "",
+  initials: "?",
+};
 
 interface PersonaContextValue {
-  persona: DemoPersona;
-  familyId: string;
+  persona: AuthUser;
+  isAuthenticated: boolean;
+  familyId: string | null;
   providerSession: ProviderSession | null;
-  setPersonaId: (id: string) => void;
-  setFamilyId: (id: string) => void;
-  loginAsUser: (user: DemoPersona, familyId?: string | null) => void;
+  setFamilyId: (id: string | null) => void;
+  loginAsUser: (user: AuthUser, familyId?: string | null) => void;
   loginAsProvider: (provider: ProviderSession) => void;
   clearCustomAuth: () => void;
 }
 
 const PersonaContext = createContext<PersonaContextValue>({
-  persona: DEMO_PERSONAS[0],
-  familyId: DEMO_FAMILY_ID,
+  persona: GUEST_USER,
+  isAuthenticated: false,
+  familyId: null,
   providerSession: null,
-  setPersonaId: () => {},
   setFamilyId: () => {},
   loginAsUser: () => {},
   loginAsProvider: () => {},
@@ -87,50 +58,39 @@ const PersonaContext = createContext<PersonaContextValue>({
 });
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
-  const [personaId, setPersonaIdState] = useState<string>(DEMO_PERSONAS[0].id);
-  const [customUser, setCustomUser] = useState<DemoPersona | null>(null);
-  const [familyId, setFamilyId] = useState<string>(DEMO_FAMILY_ID);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [familyId, setFamilyId] = useState<string | null>(null);
   const [providerSession, setProviderSession] =
     useState<ProviderSession | null>(null);
 
-  const persona =
-    customUser ??
-    DEMO_PERSONAS.find((p) => p.id === personaId) ??
-    DEMO_PERSONAS[0];
+  const persona = currentUser ?? GUEST_USER;
+  const isAuthenticated = Boolean(currentUser?.id || providerSession?.id);
 
-  const setPersonaId = (id: string) => {
-    setCustomUser(null);
+  const loginAsUser = (user: AuthUser, newFamilyId?: string | null) => {
     setProviderSession(null);
-    setFamilyId(DEMO_FAMILY_ID);
-    setPersonaIdState(id);
-  };
-
-  const loginAsUser = (user: DemoPersona, newFamilyId?: string | null) => {
-    setProviderSession(null);
-    setCustomUser(user);
-    if (newFamilyId) {
-      setFamilyId(newFamilyId);
-    }
+    setCurrentUser(user);
+    setFamilyId(newFamilyId ?? null);
   };
 
   const loginAsProvider = (provider: ProviderSession) => {
+    setCurrentUser(null);
+    setFamilyId(null);
     setProviderSession(provider);
   };
 
   const clearCustomAuth = () => {
-    setCustomUser(null);
+    setCurrentUser(null);
     setProviderSession(null);
-    setFamilyId(DEMO_FAMILY_ID);
-    setPersonaIdState(DEMO_PERSONAS[0].id);
+    setFamilyId(null);
   };
 
   return (
     <PersonaContext.Provider
       value={{
         persona,
+        isAuthenticated,
         familyId,
         providerSession,
-        setPersonaId,
         setFamilyId,
         loginAsUser,
         loginAsProvider,
@@ -155,7 +115,7 @@ export async function apiFetch<T>(
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "x-demo-user-id": actorUserId,
+      ...(actorUserId ? { "x-user-id": actorUserId } : {}),
       ...(options?.headers ?? {}),
     },
   });

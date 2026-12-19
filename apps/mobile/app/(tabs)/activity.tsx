@@ -11,8 +11,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, SlidersHorizontal } from "lucide-react-native";
-import { DEMO_MEMBER_FILTERS } from "@dailyhelpz/shared";
-import { apiFetch, DEMO_PERSONAS, usePersona } from "@/lib/api";
+import { apiFetch, usePersona } from "@/lib/api";
 import {
   COLORS,
   DARK_SHADOW,
@@ -151,6 +150,7 @@ export default function ActivityTab() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [events, setEvents] = useState<ActivityItem[]>([]);
   const [requests, setRequests] = useState<RequestOption[]>([]);
+  const [members, setMembers] = useState<Array<{ id: string; displayName: string; userId?: string | null }>>([]);
   const [memberFilter, setMemberFilter] = useState("");
   const [requestFilter, setRequestFilter] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -163,6 +163,14 @@ export default function ActivityTab() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (!persona.id || !familyId) {
+      setEvents([]);
+      setRequests([]);
+      setMembers([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const params = new URLSearchParams();
       if (memberFilter) params.set("memberUserId", memberFilter);
@@ -173,13 +181,14 @@ export default function ActivityTab() {
           `/api/families/${familyId}/activity${qs}`,
           persona.id
         ),
-        apiFetch<{ requests: RequestOption[] }>(
+        apiFetch<{ requests: RequestOption[]; profiles?: Array<{ id: string; displayName: string; userId?: string | null }> }>(
           `/api/families/${familyId}`,
           persona.id
         ),
       ]);
       setEvents(activityRes.events);
       setRequests(familyRes.requests);
+      setMembers(familyRes.profiles ?? []);
       setActiveIndex(0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load activity");
@@ -301,7 +310,15 @@ export default function ActivityTab() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filterChipsRow}
             >
-              {DEMO_MEMBER_FILTERS.map((opt) => {
+              {[
+                { label: "All", value: "" },
+                ...members
+                  .filter((m) => m.userId)
+                  .map((m) => ({
+                    label: m.displayName.split(" ")[0],
+                    value: m.userId!,
+                  })),
+              ].map((opt) => {
                 const active = memberFilter === opt.value;
                 return (
                   <Pressable
@@ -321,7 +338,7 @@ export default function ActivityTab() {
                         active && styles.filterChipTextActive,
                       ]}
                     >
-                      {opt.shortLabel}
+                      {opt.label}
                     </Text>
                   </Pressable>
                 );
@@ -479,7 +496,7 @@ export default function ActivityTab() {
 
                         <View style={styles.activeBottom}>
                           <View style={styles.avatarStack}>
-                            {DEMO_PERSONAS.map((member, mIdx) => (
+                            {members.slice(0, 4).map((member, mIdx) => (
                               <View
                                 key={member.id}
                                 style={[
@@ -488,12 +505,12 @@ export default function ActivityTab() {
                                     backgroundColor:
                                       AVATAR_TONES[mIdx % AVATAR_TONES.length],
                                     marginLeft: mIdx === 0 ? 0 : -8,
-                                    zIndex: DEMO_PERSONAS.length - mIdx,
+                                    zIndex: members.length - mIdx,
                                   },
                                 ]}
                               >
                                 <Text style={styles.stackAvatarText}>
-                                  {member.initials}
+                                  {member.displayName.slice(0, 2).toUpperCase()}
                                 </Text>
                               </View>
                             ))}

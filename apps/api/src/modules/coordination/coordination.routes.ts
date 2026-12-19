@@ -21,6 +21,25 @@ import { recordActivity } from "../activity/activity.service.js";
 const PlanParamsSchema = z.object({ planId: z.string().min(1) });
 const TaskParamsSchema = z.object({ taskId: z.string().min(1) });
 
+function haversineKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 100) / 100;
+}
+
 export async function registerCoordinationRoutes(app: FastifyInstance) {
   app.post("/api/plans/:planId/approve", async (req) => {
     const { planId } = PlanParamsSchema.parse(req.params);
@@ -106,6 +125,38 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       `Approved coordination plan for: ${plan.summary}`;
     const idempotencyKey = `approve_${plan.id}`;
 
+    // Auto-match the nearest best service provider for the request category & user location
+    let resolvedProviderId = body.selectedProviderId ?? null;
+    let matchedDistanceKm: number | null = null;
+    if (body.autoMatchNearest || !resolvedProviderId) {
+      const categoryCandidates = await prisma.provider.findMany({
+        where: { category: plan.request.category },
+      });
+      const candidates =
+        categoryCandidates.length > 0
+          ? categoryCandidates
+          : await prisma.provider.findMany();
+
+      if (candidates.length > 0) {
+        if (body.latitude != null && body.longitude != null) {
+          const sorted = candidates
+            .map((p) => ({
+              provider: p,
+              dist:
+                p.latitude != null && p.longitude != null
+                  ? haversineKm(body.latitude!, body.longitude!, p.latitude, p.longitude)
+                  : 9999,
+            }))
+            .sort((a, b) => a.dist - b.dist);
+          resolvedProviderId = sorted[0].provider.id;
+          matchedDistanceKm =
+            sorted[0].dist < 9999 ? sorted[0].dist : null;
+        } else {
+          resolvedProviderId = candidates[0].id;
+        }
+      }
+    }
+
     const [approval, task] = await prisma.$transaction([
       prisma.approval.create({
         data: {
@@ -122,7 +173,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
           type: "COORDINATOR_FOLLOW_UP",
           status: "IN_PROGRESS",
           assignedToUserId: coordinatorMembership?.userId ?? null,
-          selectedProviderId: body.selectedProviderId ?? null,
+          selectedProviderId: resolvedProviderId,
           preferredTimeWindow: body.preferredTimeWindow ?? null,
           needsTransport: body.needsTransport ?? false,
           externalReference: `DEMO-TASK-${plan.id.slice(-6).toUpperCase()}`,
@@ -138,6 +189,20 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
         data: { status: "IN_PROGRESS" },
       }),
     ]);
+
+    if (task.selectedProvider) {
+      await recordActivity({
+        familyId: plan.request.familyId,
+        requestId: plan.requestId,
+        actorUserId: null,
+        eventType: "TASK_CREATED",
+        summary: `Auto-matched nearest ${task.selectedProvider.serviceTag} provider: ${task.selectedProvider.name} (${task.selectedProvider.phoneLabel}${matchedDistanceKm != null ? `, ${matchedDistanceKm} km away` : ""}).`,
+        metadata: {
+          providerId: task.selectedProvider.id,
+          distanceKm: matchedDistanceKm,
+        },
+      });
+    }
 
     await recordActivity({
       familyId: plan.request.familyId,

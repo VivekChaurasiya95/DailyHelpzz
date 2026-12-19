@@ -143,6 +143,9 @@ export const ApprovePlanInputSchema = z.object({
   preferredTimeWindow: z.string().trim().max(120).optional(),
   needsTransport: z.boolean().optional(),
   shareSummaryWithProvider: z.boolean().optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  autoMatchNearest: z.boolean().optional(),
 });
 export type ApprovePlanInput = z.infer<typeof ApprovePlanInputSchema>;
 

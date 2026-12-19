@@ -61,6 +61,12 @@ export default function RequestsTab() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (!persona.id || !familyId) {
+      setRequests([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const res = await apiFetch<{ requests: RequestItem[] }>(
         `/api/families/${familyId}`,

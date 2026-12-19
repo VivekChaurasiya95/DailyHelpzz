@@ -1,250 +1,27 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { DEMO_FAMILY_ID, DEMO_USERS } from "@dailyhelpz/shared";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding DailyHelpz demo data...");
+  console.log("Cleaning legacy hardcoded demo family/users and seeding service providers...");
 
-  // 1. Users (fictional demo personas)
-  const meera = await prisma.user.upsert({
-    where: { id: DEMO_USERS.MEERA },
-    update: {},
-    create: {
-      id: DEMO_USERS.MEERA,
-      displayName: "Meera Sharma",
-      email: "meera.sharma@demo.dailyhelpz.local",
+  await prisma.family.deleteMany({
+    where: { id: "fam_sharma" },
+  });
+  await prisma.user.deleteMany({
+    where: {
+      id: { in: ["user_meera", "user_aarav", "user_priya", "user_rohan"] },
     },
   });
 
-  const aarav = await prisma.user.upsert({
-    where: { id: DEMO_USERS.AARAV },
-    update: {},
-    create: {
-      id: DEMO_USERS.AARAV,
-      displayName: "Aarav Sharma",
-      email: "aarav.sharma@demo.dailyhelpz.local",
-    },
-  });
-
-  const priya = await prisma.user.upsert({
-    where: { id: DEMO_USERS.PRIYA },
-    update: {},
-    create: {
-      id: DEMO_USERS.PRIYA,
-      displayName: "Priya Nair",
-      email: "priya.nair@demo.dailyhelpz.local",
-    },
-  });
-
-  const rohan = await prisma.user.upsert({
-    where: { id: DEMO_USERS.ROHAN },
-    update: {},
-    create: {
-      id: DEMO_USERS.ROHAN,
-      displayName: "Rohan Sharma",
-      email: "rohan.sharma@demo.dailyhelpz.local",
-    },
-  });
-
-  // 2. Family
-  const family = await prisma.family.upsert({
-    where: { id: DEMO_FAMILY_ID },
-    update: {},
-    create: {
-      id: DEMO_FAMILY_ID,
-      name: "Sharma Family",
-    },
-  });
-
-  // 3. Memberships
-  await prisma.familyMembership.upsert({
-    where: { familyId_userId: { familyId: family.id, userId: aarav.id } },
-    update: {},
-    create: {
-      familyId: family.id,
-      userId: aarav.id,
-      role: "COORDINATOR",
-      status: "ACTIVE",
-    },
-  });
-
-  await prisma.familyMembership.upsert({
-    where: { familyId_userId: { familyId: family.id, userId: meera.id } },
-    update: {},
-    create: {
-      familyId: family.id,
-      userId: meera.id,
-      role: "MEMBER",
-      status: "ACTIVE",
-    },
-  });
-
-  await prisma.familyMembership.upsert({
-    where: { familyId_userId: { familyId: family.id, userId: priya.id } },
-    update: {},
-    create: {
-      familyId: family.id,
-      userId: priya.id,
-      role: "TRUSTED_CONTACT",
-      status: "ACTIVE",
-    },
-  });
-
-  await prisma.familyMembership.upsert({
-    where: { familyId_userId: { familyId: family.id, userId: rohan.id } },
-    update: {},
-    create: {
-      familyId: family.id,
-      userId: rohan.id,
-      role: "MEMBER",
-      status: "ACTIVE",
-    },
-  });
-
-  // 4. Member Profiles
-  const meeraProfile = await prisma.memberProfile.upsert({
-    where: { id: "prof_meera" },
-    update: {
-      preferredClinicLabel: "Greenwood Community Clinic (Demo)",
-      accessibilityNeeds: "Step-free ground-floor access",
-      preferredTimeWindow: "9:00 AM - 11:30 AM",
-    },
-    create: {
-      id: "prof_meera",
-      familyId: family.id,
-      userId: meera.id,
-      displayName: "Meera Sharma",
-      relationshipLabel: "Parent (Mother)",
-      preferredContactMethod: "Phone call or large-text app alert",
-      assistanceNotes:
-        "Prefers morning clinic visits (9:00 AM - 11:30 AM) and step-free ground-floor access.",
-      preferredClinicLabel: "Greenwood Community Clinic (Demo)",
-      accessibilityNeeds: "Step-free ground-floor access",
-      preferredTimeWindow: "9:00 AM - 11:30 AM",
-      emergencyContactPhone: "+1-555-0101 (Demo)",
-    },
-  });
-
-  await prisma.memberProfile.upsert({
-    where: { id: "prof_aarav" },
-    update: {},
-    create: {
-      id: "prof_aarav",
-      familyId: family.id,
-      userId: aarav.id,
-      displayName: "Aarav Sharma",
-      relationshipLabel: "Adult Child (Coordinator)",
-      preferredContactMethod: "In-app notification",
-      emergencyContactPhone: "+1-555-0102 (Demo)",
-    },
-  });
-
-  await prisma.memberProfile.upsert({
-    where: { id: "prof_priya" },
-    update: {},
-    create: {
-      id: "prof_priya",
-      familyId: family.id,
-      userId: priya.id,
-      displayName: "Priya Nair",
-      relationshipLabel: "Trusted Neighbor",
-      preferredContactMethod: "SMS / In-app alert",
-      emergencyContactPhone: "+91-98100-00103",
-    },
-  });
-
-  const rohanProfile = await prisma.memberProfile.upsert({
-    where: { id: "prof_rohan" },
-    update: {},
-    create: {
-      id: "prof_rohan",
-      familyId: family.id,
-      userId: rohan.id,
-      displayName: "Rohan Sharma",
-      relationshipLabel: "Adult Child (Member)",
-      preferredContactMethod: "SMS / Phone call",
-      assistanceNotes: "Handles household repairs and evening errands.",
-      preferredTimeWindow: "6:00 PM - 8:30 PM",
-      emergencyContactPhone: "+91-98100-00104",
-    },
-  });
-
-  // Ensure Rohan has CONTACT_COORDINATION so he can also book services
-  const rohanConsents = await prisma.consentGrant.count({
-    where: { familyId: family.id, subjectProfileId: rohanProfile.id },
-  });
-  if (rohanConsents === 0) {
-    await prisma.consentGrant.createMany({
-      data: [
-        {
-          familyId: family.id,
-          subjectProfileId: rohanProfile.id,
-          granteeUserId: aarav.id,
-          scope: "CONTACT_COORDINATION",
-          purpose:
-            "Allow DailyHelpz to coordinate household and transport requests for Rohan.",
-          status: "GRANTED",
-        },
-        {
-          familyId: family.id,
-          subjectProfileId: rohanProfile.id,
-          granteeUserId: aarav.id,
-          scope: "ASSISTANCE_NOTES",
-          purpose: "Allow planner to read Rohan's evening scheduling preference.",
-          status: "GRANTED",
-        },
-      ],
-    });
-  }
-
-  // 5. Scoped Consent Grants for Meera -> Aarav
-  const existingConsents = await prisma.consentGrant.count({
-    where: { familyId: family.id, subjectProfileId: meeraProfile.id },
-  });
-
-  if (existingConsents === 0) {
-    await prisma.consentGrant.createMany({
-      data: [
-        {
-          familyId: family.id,
-          subjectProfileId: meeraProfile.id,
-          granteeUserId: aarav.id,
-          scope: "ASSISTANCE_NOTES",
-          purpose:
-            "Allow Aarav and the coordinator planner to read Meera's scheduling and accessibility preferences.",
-          status: "GRANTED",
-        },
-        {
-          familyId: family.id,
-          subjectProfileId: meeraProfile.id,
-          granteeUserId: aarav.id,
-          scope: "CONTACT_COORDINATION",
-          purpose:
-            "Allow DailyHelpz to notify Aarav when Meera approves a family coordination step.",
-          status: "GRANTED",
-        },
-        {
-          familyId: family.id,
-          subjectProfileId: meeraProfile.id,
-          granteeUserId: aarav.id,
-          scope: "LOCATION_SHARE",
-          purpose:
-            "Share approximate pickup neighborhood only during an explicitly approved transport or urgent simulation.",
-          status: "REVOKED",
-          revokedAt: new Date(),
-        },
-      ],
-    });
-  }
-
-  // 6. Seeded 4 Service-Tagged Provider Contacts
+  // Remove legacy sample provider if unused
   await prisma.provider.deleteMany({
     where: { id: "prov_harbor_care", tasks: { none: {} } },
   });
 
-  const demoProviders = [
+  // 4 Real Service-Tagged Provider Contacts (preserving user-provided phone numbers)
+  const serviceProviders = [
     {
       id: "prov_greenwood_clinic",
       name: "Greenwood Community Clinic",
@@ -315,7 +92,7 @@ async function main() {
     },
   ];
 
-  for (const provider of demoProviders) {
+  for (const provider of serviceProviders) {
     await prisma.provider.upsert({
       where: { id: provider.id },
       update: provider,
@@ -323,28 +100,7 @@ async function main() {
     });
   }
 
-  // 7. Initial Activity Event
-  const existingEvents = await prisma.activityEvent.count({
-    where: { familyId: family.id },
-  });
-
-  if (existingEvents === 0) {
-    await prisma.activityEvent.create({
-      data: {
-        familyId: family.id,
-        actorUserId: meera.id,
-        eventType: "CONSENT_GRANTED",
-        summary:
-          "Meera Sharma granted scoped assistance notes and coordination contact permissions to Aarav Sharma.",
-        metadata: {
-          scopes: ["ASSISTANCE_NOTES", "CONTACT_COORDINATION"],
-          isSeedData: true,
-        },
-      },
-    });
-  }
-
-  console.log("DailyHelpz demo seed completed.");
+  console.log("DailyHelpz service providers seed completed.");
 }
 
 main()

@@ -30,19 +30,28 @@ const CATEGORIES = [
   { value: "HOUSEHOLD_HELP", label: "Household" },
 ] as const;
 
-const REQUESTERS = [
-  { id: "prof_meera", label: "Meera (Parent)" },
-  { id: "prof_aarav", label: "Aarav (Coordinator)" },
-  { id: "prof_priya", label: "Priya (Neighbor)" },
-  { id: "prof_rohan", label: "Rohan (Sibling)" }
-];
-
 export default function NewRequestScreen() {
   const router = useRouter();
   const { persona, familyId } = usePersona();
+  const [members, setMembers] = useState<Array<{ id: string; displayName: string; relationshipLabel: string }>>([]);
   const [requesterProfileId, setRequesterProfileId] = useState(
-    persona.profileId || "prof_meera"
+    persona.profileId || ""
   );
+
+  React.useEffect(() => {
+    if (!familyId || !persona.id) return;
+    apiFetch<{ members: Array<{ id: string; displayName: string; relationshipLabel: string }> }>(
+      `/api/families/${familyId}/members`,
+      persona.id
+    )
+      .then((res) => {
+        setMembers(res.members);
+        if (!requesterProfileId && res.members[0]) {
+          setRequesterProfileId(res.members[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [familyId, persona.id]);
   const [category, setCategory] = useState<string>("GENERAL_ASSISTANCE");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -99,7 +108,7 @@ export default function NewRequestScreen() {
       <View style={styles.card}>
         <Text style={styles.label}>Who needs assistance</Text>
         <View style={styles.chipRow}>
-          {REQUESTERS.map((r) => {
+          {members.map((r) => {
             const active = requesterProfileId === r.id;
             return (
               <Pressable
@@ -111,7 +120,7 @@ export default function NewRequestScreen() {
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {r.label}
+                  {r.displayName}
                 </Text>
               </Pressable>
             );

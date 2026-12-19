@@ -11,7 +11,7 @@ import {
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ShieldAlert, ShieldCheck } from "lucide-react-native";
-import { CONSENT_SCOPE_DEFINITIONS, DEMO_USERS } from "@dailyhelpz/shared";
+import { CONSENT_SCOPE_DEFINITIONS } from "@dailyhelpz/shared";
 import { apiFetch, usePersona } from "@/lib/api";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic, StatusPill } from "@/components/PremiumUI";
@@ -115,7 +115,7 @@ export default function MemberDetailScreen() {
         await apiFetch(`/api/profiles/${profileId}/consents`, persona.id, {
           method: "POST",
           body: JSON.stringify({
-            granteeUserId: DEMO_USERS.AARAV,
+            granteeUserId: persona.id,
             scope,
             purpose,
             ...(expiresAt ? { expiresAt } : {}),

@@ -11,11 +11,11 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Bell,
-  Check,
   ChevronRight,
   FileText,
   Home,
   LogIn,
+  LogOut,
   Plus,
   ShieldAlert,
   User,
@@ -32,7 +32,7 @@ import {
   SPACE,
   TYPE,
 } from "@/theme";
-import { DEMO_PERSONAS, usePersona } from "@/lib/api";
+import { usePersona } from "@/lib/api";
 
 interface TabBarLikeProps {
   state: {
@@ -74,7 +74,8 @@ export function ProfileAvatarButton({
   size?: number;
   darkSurface?: boolean;
 }) {
-  const { persona, providerSession, setPersonaId } = usePersona();
+  const { persona, isAuthenticated, providerSession, clearCustomAuth } =
+    usePersona();
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -125,60 +126,20 @@ export function ProfileAvatarButton({
         <Pressable style={styles.modalBackdrop} onPress={() => setOpen(false)}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Family persona</Text>
-            <Text style={styles.sheetSub}>
-              Switch perspective to review consents, plans, and approvals.
+            <Text style={styles.sheetTitle}>
+              {providerSession
+                ? providerSession.name
+                : isAuthenticated
+                ? persona.name
+                : "Welcome to DailyHelpz"}
             </Text>
-
-            <View style={styles.sheetOptions}>
-              {DEMO_PERSONAS.map((p) => {
-                const selected = p.id === persona.id;
-                return (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => {
-                      safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
-                      setPersonaId(p.id);
-                      setOpen(false);
-                    }}
-                    style={({ pressed }) => [
-                      styles.sheetOption,
-                      selected && styles.sheetOptionSelected,
-                      pressed && styles.pressedCard,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.optionAvatar,
-                        selected && { backgroundColor: COLORS.surfaceDark },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.optionAvatarText,
-                          selected && { color: COLORS.inkOnDark },
-                        ]}
-                      >
-                        {p.initials}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={styles.optionName}>{p.name}</Text>
-                      <Text style={styles.optionRole}>{p.roleLabel}</Text>
-                    </View>
-                    {selected && !providerSession && (
-                      <View style={styles.checkBadge}>
-                        <Check
-                          size={12}
-                          color={COLORS.inkOnDark}
-                          strokeWidth={2.2}
-                        />
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Text style={styles.sheetSub}>
+              {providerSession
+                ? providerSession.serviceTag
+                : isAuthenticated
+                ? persona.roleLabel
+                : "Sign in or create an account as a Family Member or Service Provider."}
+            </Text>
 
             <View style={styles.sheetDivider} />
 
@@ -227,14 +188,42 @@ export function ProfileAvatarButton({
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[styles.urgentRowTitle, { color: "#FFFFFF" }]}>
-                  Sign In / Register
+                  {isAuthenticated ? "Switch Account / Register" : "Sign In / Register"}
                 </Text>
                 <Text style={[styles.urgentRowSub, { color: "#D1FAE5" }]}>
-                  Create Family or Service Provider account
+                  Family Member or Service Provider
                 </Text>
               </View>
               <ChevronRight size={16} color="#FFFFFF" strokeWidth={ICON_STROKE} />
             </Pressable>
+
+            {isAuthenticated && (
+              <Pressable
+                onPress={() => {
+                  safeHaptic();
+                  clearCustomAuth();
+                  setOpen(false);
+                  router.replace("/auth" as never);
+                }}
+                style={({ pressed }) => [
+                  styles.urgentRow,
+                  { backgroundColor: COLORS.roseBg, borderColor: COLORS.roseBg, marginBottom: 8 },
+                  pressed && styles.pressedCard,
+                ]}
+              >
+                <View style={[styles.urgentIconWrap, { backgroundColor: "#FFFFFF" }]}>
+                  <LogOut size={18} color={COLORS.roseInk} strokeWidth={ICON_STROKE} />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.urgentRowTitle, { color: COLORS.roseInk }]}>
+                    Sign Out
+                  </Text>
+                  <Text style={[styles.urgentRowSub, { color: COLORS.roseInk }]}>
+                    Return to role selection screen
+                  </Text>
+                </View>
+              </Pressable>
+            )}
 
             <Pressable
               onPress={() => {

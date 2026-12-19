@@ -145,6 +145,12 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (!persona.id || !familyId) {
+      setData(null);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const res = await apiFetch<FamilyDashboardData>(
         `/api/families/${familyId}`,
@@ -391,6 +397,33 @@ export default function HomeScreen() {
             <Text style={styles.stateText}>
               Loading {persona.shortName}’s family space…
             </Text>
+          </View>
+        ) : !persona.id || !familyId ? (
+          <View style={styles.errorWrap}>
+            <View style={styles.errorCard}>
+              <Text style={styles.errorTitle}>
+                {persona.id ? "Create your family space" : "Sign in to DailyHelpz"}
+              </Text>
+              <Text style={styles.errorBody}>
+                {persona.id
+                  ? "Register or create a family space to start coordinating requests, consents, and services."
+                  : "Sign in or create an account as a Family Member or Service Provider to get started."}
+              </Text>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.darkBtn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => {
+                  safeHaptic();
+                  router.push("/auth" as never);
+                }}
+              >
+                <Text style={styles.darkBtnText}>
+                  Sign In / Create Account
+                </Text>
+              </Pressable>
+            </View>
           </View>
         ) : error || !data ? (
           <View style={styles.errorWrap}>
