@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
 
 interface FamilyDashboardData {
@@ -74,7 +74,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function FamilyHomePage() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [data, setData] = useState<FamilyDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +101,7 @@ export default function FamilyHomePage() {
     setError(null);
     try {
       const res = await apiFetch<FamilyDashboardData>(
-        `/api/families/${DEFAULT_FAMILY_ID}`,
+        `/api/families/${familyId}`,
         persona.id
       );
       setData(res);
@@ -114,7 +114,7 @@ export default function FamilyHomePage() {
 
   useEffect(() => {
     void loadDashboard();
-  }, [persona.id]);
+  }, [persona.id, familyId]);
 
   if (loading) {
     return (

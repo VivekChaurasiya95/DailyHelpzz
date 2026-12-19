@@ -96,6 +96,8 @@ interface RequestDetailResponse {
     availabilityLabel: string;
     latitude?: number | null;
     longitude?: number | null;
+    distanceKm?: number | null;
+    isDistant?: boolean;
     isDemoData: boolean;
   }>;
 }
@@ -135,6 +137,9 @@ export default function RequestDetailPage() {
         res.providers[0];
       if (matchingProvider) {
         setSelectedProviderId(matchingProvider.id);
+        if (matchingProvider.isDistant) {
+          setNeedsTransport(true);
+        }
       }
       if (res.request.requesterProfile.preferredTimeWindow) {
         setPreferredTimeWindow(
@@ -664,6 +669,11 @@ export default function RequestDetailPage() {
                         <p className="text-[#55625d] pl-5">{p.addressLabel}</p>
                         <p className="text-[#1b6b52] pl-5">
                           {p.availabilityLabel}
+                          {p.distanceKm != null
+                            ? ` · ${p.distanceKm} km away${
+                                p.isDistant ? " (transport suggested)" : ""
+                              }`
+                            : ""}
                         </p>
                       </label>
                     ))}

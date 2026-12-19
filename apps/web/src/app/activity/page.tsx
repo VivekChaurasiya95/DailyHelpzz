@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
-import { DEMO_MEMBER_FILTERS } from "@dailyhelpz/shared";
 
 interface ActivityEvent {
   id: string;
@@ -19,12 +18,16 @@ interface RequestOption {
   originalMessage: string;
 }
 
-const MEMBER_FILTERS = DEMO_MEMBER_FILTERS;
+interface MemberOption {
+  userId: string | null;
+  displayName: string;
+}
 
 export default function ActivityPage() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [requests, setRequests] = useState<RequestOption[]>([]);
+  const [members, setMembers] = useState<MemberOption[]>([]);
   const [memberFilter, setMemberFilter] = useState("");
   const [requestFilter, setRequestFilter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -38,24 +41,29 @@ export default function ActivityPage() {
       if (memberFilter) params.set("memberUserId", memberFilter);
       if (requestFilter) params.set("requestId", requestFilter);
       const qs = params.toString() ? `?${params.toString()}` : "";
-      const [activityRes, familyRes] = await Promise.all([
+      const [activityRes, familyRes, membersRes] = await Promise.all([
         apiFetch<{ events: ActivityEvent[] }>(
-          `/api/families/${DEFAULT_FAMILY_ID}/activity${qs}`,
+          `/api/families/${familyId}/activity${qs}`,
           persona.id
         ),
         apiFetch<{ requests: RequestOption[] }>(
-          `/api/families/${DEFAULT_FAMILY_ID}`,
+          `/api/families/${familyId}`,
+          persona.id
+        ),
+        apiFetch<{ members: MemberOption[] }>(
+          `/api/families/${familyId}/members`,
           persona.id
         ),
       ]);
       setEvents(activityRes.events);
       setRequests(familyRes.requests);
+      setMembers(membersRes.members);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load activity");
     } finally {
       setLoading(false);
     }
-  }, [persona.id, memberFilter, requestFilter]);
+  }, [persona.id, familyId, memberFilter, requestFilter]);
 
   useEffect(() => {
     void loadEvents();
@@ -79,11 +87,16 @@ export default function ActivityPage() {
             onChange={(e) => setMemberFilter(e.target.value)}
             className="rounded-xl border border-[#d6cfc2] bg-white px-3 py-2 text-xs font-medium text-[#1c2421]"
           >
-            {MEMBER_FILTERS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+            <option value="">All family members</option>
+            {members
+              .filter((m): m is { userId: string; displayName: string } =>
+                Boolean(m.userId)
+              )
+              .map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.displayName}
+                </option>
+              ))}
           </select>
 
           <select

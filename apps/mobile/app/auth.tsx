@@ -187,7 +187,7 @@ export default function AuthScreen() {
         });
 
         loginAsProvider(res.provider);
-        router.replace("/provider-portal");
+        router.replace("/provider-portal" as never);
         return;
       }
 
@@ -204,7 +204,7 @@ export default function AuthScreen() {
       });
 
       loginAsProvider(res.provider);
-      router.replace("/provider-portal");
+      router.replace("/provider-portal" as never);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
     } finally {

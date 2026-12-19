@@ -1,10 +1,16 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Lock, Send } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+
+interface FamilyMemberOption {
+  id: string;
+  displayName: string;
+  relationshipLabel: string;
+}
 
 const CATEGORIES = [
   { value: "GENERAL_ASSISTANCE", label: "Auto-detect" },
@@ -14,34 +20,47 @@ const CATEGORIES = [
 ] as const;
 
 export default function NewRequestPage() {
-  return <Suspense fallback={<p role="status">Loading request form...</p>}>
-    <NewRequestForm />
-  </Suspense>;
-}
-
-function NewRequestForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const { persona } = usePersona();
-  const [requesterProfileId, setRequesterProfileId] = useState("prof_meera");
+  const { persona, familyId } = usePersona();
+  const [members, setMembers] = useState<FamilyMemberOption[]>([]);
+  const [requesterProfileId, setRequesterProfileId] = useState("");
   const [category, setCategory] = useState<string>("GENERAL_ASSISTANCE");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const paramCat = searchParams.get("category");
-    const providerName = searchParams.get("providerName");
-    if (
-      paramCat &&
-      CATEGORIES.some((c) => c.value === paramCat)
-    ) {
+    const params = new URLSearchParams(window.location.search);
+    const paramCat = params.get("category");
+    const providerName = params.get("providerName");
+    if (paramCat && CATEGORIES.some((c) => c.value === paramCat)) {
       setCategory(paramCat);
     }
     if (providerName && !message) {
       setMessage(`Please help arrange assistance with ${providerName}.`);
     }
-  }, [searchParams]);
+  }, []);
+
+  useEffect(() => {
+    apiFetch<{ members: FamilyMemberOption[] }>(
+      `/api/families/${familyId}/members`,
+      persona.id
+    )
+      .then((res) => {
+        setMembers(res.members);
+        if (res.members.length > 0 && !requesterProfileId) {
+          setRequesterProfileId(
+            persona.profileId &&
+              res.members.some((m) => m.id === persona.profileId)
+              ? persona.profileId
+              : res.members[0].id
+          );
+        }
+      })
+      .catch(() => {
+        // handled on submit if empty
+      });
+  }, [familyId, persona.id, persona.profileId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +78,7 @@ function NewRequestForm() {
         {
           method: "POST",
           body: JSON.stringify({
-            familyId: DEFAULT_FAMILY_ID,
+            familyId,
             requesterProfileId,
             category,
             originalMessage: message.trim(),
@@ -104,9 +123,11 @@ function NewRequestForm() {
             onChange={(e) => setRequesterProfileId(e.target.value)}
             className="w-full rounded-xl border border-[#d6cfc2] bg-[#faf8f5] px-3 py-2.5 text-sm"
           >
-            <option value="prof_meera">Meera Sharma (Parent)</option>
-            <option value="prof_aarav">Aarav Sharma (Coordinator)</option>
-            <option value="prof_priya">Priya Nair (Trusted Neighbor)</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.displayName} ({m.relationshipLabel})
+              </option>
+            ))}
           </select>
         </div>
 

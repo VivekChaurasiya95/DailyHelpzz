@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PhoneCall, ShieldAlert } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
 
 interface SimulationResult {
@@ -19,7 +19,7 @@ interface SimulationResult {
 }
 
 export default function EmergencyDemoPage() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [situationSummary, setSituationSummary] = useState(
     "Meera reported feeling dizzy and asked for family check-in."
   );
@@ -40,8 +40,8 @@ export default function EmergencyDemoPage() {
         {
           method: "POST",
           body: JSON.stringify({
-            familyId: DEFAULT_FAMILY_ID,
-            requesterProfileId: "prof_meera",
+            familyId,
+            requesterProfileId: persona.profileId || "prof_meera",
             situationSummary,
             confirmedContactShare: confirmed,
             includeLocationIfConsented: includeLocation,

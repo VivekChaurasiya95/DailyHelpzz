@@ -10,6 +10,13 @@ export interface DemoPersona {
   profileId: string;
 }
 
+export interface ProviderSession {
+  id: string;
+  name: string;
+  serviceTag: string;
+  phoneLabel: string;
+}
+
 export const DEMO_PERSONAS: DemoPersona[] = [
   {
     id: DEMO_USERS.AARAV,

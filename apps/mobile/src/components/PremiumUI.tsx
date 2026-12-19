@@ -187,7 +187,7 @@ export function ProfileAvatarButton({
                 onPress={() => {
                   safeHaptic();
                   setOpen(false);
-                  router.push("/provider-portal");
+                  router.push("/provider-portal" as never);
                 }}
                 style={({ pressed }) => [
                   styles.urgentRow,
@@ -214,7 +214,7 @@ export function ProfileAvatarButton({
               onPress={() => {
                 safeHaptic();
                 setOpen(false);
-                router.push("/auth");
+                router.push("/auth" as never);
               }}
               style={({ pressed }) => [
                 styles.urgentRow,

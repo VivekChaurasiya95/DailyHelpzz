@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Compass, MapPin, Phone, Search } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
 import OlaMap from "@/components/OlaMap";
 
@@ -26,7 +26,7 @@ const CATEGORY_FILTERS = [
 ];
 
 export default function ProvidersPage() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
@@ -42,7 +42,7 @@ export default function ProvidersPage() {
       if (search.trim()) params.set("q", search.trim());
       const qs = params.toString() ? `?${params.toString()}` : "";
       const res = await apiFetch<{ providers: Provider[] }>(
-        `/api/families/${DEFAULT_FAMILY_ID}/providers${qs}`,
+        `/api/families/${familyId}/providers${qs}`,
         persona.id
       );
       setProviders(res.providers);
@@ -51,7 +51,7 @@ export default function ProvidersPage() {
     } finally {
       setLoading(false);
     }
-  }, [persona.id, category, search]);
+  }, [persona.id, familyId, category, search]);
 
   useEffect(() => {
     void loadProviders();

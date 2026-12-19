@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PlusCircle } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
 
 interface RequestSummary {
@@ -24,7 +24,7 @@ const STATUS_FILTERS = [
 ];
 
 export default function RequestsListPage() {
-  const { persona } = usePersona();
+  const { persona, familyId } = usePersona();
   const [requests, setRequests] = useState<RequestSummary[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -35,7 +35,7 @@ export default function RequestsListPage() {
     setError(null);
     try {
       const res = await apiFetch<{ requests: RequestSummary[] }>(
-        `/api/families/${DEFAULT_FAMILY_ID}`,
+        `/api/families/${familyId}`,
         persona.id
       );
       setRequests(res.requests);
@@ -44,7 +44,7 @@ export default function RequestsListPage() {
     } finally {
       setLoading(false);
     }
-  }, [persona.id]);
+  }, [persona.id, familyId]);
 
   useEffect(() => {
     void loadRequests();

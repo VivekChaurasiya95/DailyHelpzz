@@ -11,6 +11,7 @@ import {
 import { AppError } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 import { resolveActorUserId } from "./identity.js";
+import { recordActivity } from "../activity/activity.service.js";
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -347,7 +348,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const task = await prisma.coordinationTask.findUnique({
       where: { id: taskId },
-      include: { request: true },
+      include: { request: true, selectedProvider: true },
     });
     if (!task || task.selectedProviderId !== providerId.trim()) {
       throw new AppError(404, "TASK_NOT_FOUND", "Task not found for this provider.");
@@ -358,6 +359,22 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       data: {
         smsSentAt: task.smsSentAt ?? new Date(),
         smsConfirmedAt: new Date(),
+        status: task.status === "PENDING" ? "IN_PROGRESS" : task.status,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId: null,
+      eventType: "NOTIFICATION_SENT",
+      summary: `${
+        task.selectedProvider?.name ?? "Service provider"
+      } accepted the request and connected with the family.`,
+      metadata: {
+        channel: "provider-portal-accept",
+        providerId: providerId.trim(),
+        taskId: task.id,
       },
     });
 

@@ -8,20 +8,38 @@ import {
   Compass,
   HeartHandshake,
   Home,
+  LogIn,
   ShieldAlert,
   Users,
   ClipboardList,
+  Wrench,
 } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID, DEMO_PERSONAS, type DemoPersona } from "@/lib/api";
+import {
+  apiFetch,
+  DEFAULT_FAMILY_ID,
+  DEMO_PERSONAS,
+  type DemoPersona,
+  type ProviderSession,
+} from "@/lib/api";
 
 interface PersonaContextValue {
   persona: DemoPersona;
+  familyId: string;
+  providerSession: ProviderSession | null;
   setPersonaId: (id: string) => void;
+  loginAsUser: (user: DemoPersona, familyId?: string | null) => void;
+  loginAsProvider: (provider: ProviderSession) => void;
+  clearCustomAuth: () => void;
 }
 
 const PersonaContext = createContext<PersonaContextValue>({
   persona: DEMO_PERSONAS[0],
+  familyId: DEFAULT_FAMILY_ID,
+  providerSession: null,
   setPersonaId: () => {},
+  loginAsUser: () => {},
+  loginAsProvider: () => {},
+  clearCustomAuth: () => {},
 });
 
 export function usePersona() {
@@ -37,17 +55,98 @@ const NAV_ITEMS = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const [personaId, setPersonaId] = useState<string>(DEMO_PERSONAS[0].id);
+  const [personaId, setPersonaIdState] = useState<string>(DEMO_PERSONAS[0].id);
+  const [customUser, setCustomUser] = useState<DemoPersona | null>(null);
+  const [familyId, setFamilyId] = useState<string>(DEFAULT_FAMILY_ID);
+  const [providerSession, setProviderSession] =
+    useState<ProviderSession | null>(null);
   const [pendingCount, setPendingCount] = useState<number>(0);
   const pathname = usePathname();
 
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("dailyhelpz_auth");
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          customUser?: DemoPersona | null;
+          familyId?: string;
+          providerSession?: ProviderSession | null;
+        };
+        if (parsed.customUser) setCustomUser(parsed.customUser);
+        if (parsed.familyId) setFamilyId(parsed.familyId);
+        if (parsed.providerSession) setProviderSession(parsed.providerSession);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const persona =
-    DEMO_PERSONAS.find((p) => p.id === personaId) ?? DEMO_PERSONAS[0];
+    customUser ??
+    DEMO_PERSONAS.find((p) => p.id === personaId) ??
+    DEMO_PERSONAS[0];
+
+  const persistAuth = (next: {
+    customUser: DemoPersona | null;
+    familyId: string;
+    providerSession: ProviderSession | null;
+  }) => {
+    try {
+      window.localStorage.setItem("dailyhelpz_auth", JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const setPersonaId = (id: string) => {
+    setCustomUser(null);
+    setProviderSession(null);
+    setFamilyId(DEFAULT_FAMILY_ID);
+    setPersonaIdState(id);
+    persistAuth({
+      customUser: null,
+      familyId: DEFAULT_FAMILY_ID,
+      providerSession: null,
+    });
+  };
+
+  const loginAsUser = (user: DemoPersona, newFamilyId?: string | null) => {
+    const nextFamily = newFamilyId ?? DEFAULT_FAMILY_ID;
+    setProviderSession(null);
+    setCustomUser(user);
+    setFamilyId(nextFamily);
+    persistAuth({
+      customUser: user,
+      familyId: nextFamily,
+      providerSession: null,
+    });
+  };
+
+  const loginAsProvider = (provider: ProviderSession) => {
+    setProviderSession(provider);
+    persistAuth({
+      customUser,
+      familyId,
+      providerSession: provider,
+    });
+  };
+
+  const clearCustomAuth = () => {
+    setCustomUser(null);
+    setProviderSession(null);
+    setFamilyId(DEFAULT_FAMILY_ID);
+    setPersonaIdState(DEMO_PERSONAS[0].id);
+    persistAuth({
+      customUser: null,
+      familyId: DEFAULT_FAMILY_ID,
+      providerSession: null,
+    });
+  };
 
   useEffect(() => {
     let active = true;
     apiFetch<{ requests: Array<{ status: string }> }>(
-      `/api/families/${DEFAULT_FAMILY_ID}`,
+      `/api/families/${familyId}`,
       persona.id
     )
       .then((res) => {
@@ -62,10 +161,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [persona.id, pathname]);
+  }, [persona.id, familyId, pathname]);
 
   return (
-    <PersonaContext.Provider value={{ persona, setPersonaId }}>
+    <PersonaContext.Provider
+      value={{
+        persona,
+        familyId,
+        providerSession,
+        setPersonaId,
+        loginAsUser,
+        loginAsProvider,
+        clearCustomAuth,
+      }}
+    >
       <div className="min-h-screen flex flex-col bg-[#f7f5f0] text-[#1c2421]">
         {/* Top Header */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#e4dfd5]">
@@ -87,22 +196,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 text-xs text-[#55625d]">
-                <span className="hidden sm:inline">Acting as:</span>
-                <select
-                  aria-label="Acting as family member"
-                  value={persona.id}
-                  onChange={(e) => setPersonaId(e.target.value)}
-                  className="rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-2.5 py-1.5 text-sm font-medium text-[#1c2421] focus:outline-none focus:ring-2 focus:ring-[#1b6b52]"
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!customUser && !providerSession && (
+                <label className="flex items-center gap-2 text-xs text-[#55625d]">
+                  <span className="hidden sm:inline">Acting as:</span>
+                  <select
+                    aria-label="Acting as family member"
+                    value={persona.id}
+                    onChange={(e) => setPersonaId(e.target.value)}
+                    className="rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-2.5 py-1.5 text-sm font-medium text-[#1c2421] focus:outline-none focus:ring-2 focus:ring-[#1b6b52]"
+                  >
+                    {DEMO_PERSONAS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {p.roleLabel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {providerSession && (
+                <Link
+                  href="/provider-portal"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6ebe2] bg-[#eaf4f0] px-2.5 py-1.5 text-xs font-medium text-[#1b6b52]"
                 >
-                  {DEMO_PERSONAS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} — {p.roleLabel}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>{providerSession.name}</span>
+                </Link>
+              )}
+
+              <Link
+                href="/auth"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-2.5 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52]"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{customUser || providerSession ? "Account" : "Sign in"}</span>
+              </Link>
 
               <Link
                 href="/emergency-demo"

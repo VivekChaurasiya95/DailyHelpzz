@@ -119,7 +119,7 @@ export default function ProviderPortalScreen() {
         <Text style={styles.title}>Service Provider Portal</Text>
         <Text style={styles.sub}>Sign in as a Service Provider to manage bookings.</Text>
         <TouchableOpacity
-          onPress={() => router.replace("/auth")}
+          onPress={() => router.replace("/auth" as never)}
           style={styles.primaryBtn}
         >
           <Text style={styles.primaryBtnText}>Go to Sign In</Text>

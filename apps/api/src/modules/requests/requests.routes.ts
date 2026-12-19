@@ -128,6 +128,34 @@ export async function registerRequestRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
     });
 
+    // Compute approximate distance from local center (km) and sort nearest-first
+    const refLat = 28.6139;
+    const refLon = 77.209;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const calcKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return Number((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2));
+    };
+
+    const enrichedProviders = providers
+      .map((p) => {
+        const distanceKm =
+          p.latitude != null && p.longitude != null
+            ? calcKm(refLat, refLon, p.latitude, p.longitude)
+            : null;
+        return {
+          ...p,
+          distanceKm,
+          isDistant: distanceKm != null ? distanceKm > 2.5 : false,
+        };
+      })
+      .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+
     const activeGrants = await getActiveConsentGrants(
       request.familyId,
       request.requesterProfileId
@@ -144,7 +172,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
             : null,
         },
       },
-      providers,
+      providers: enrichedProviders,
     };
   });
 
