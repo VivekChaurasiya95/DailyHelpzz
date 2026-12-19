@@ -64,6 +64,11 @@ export default function MemberDetailScreen() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (!persona.id) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
     try {
       const [res, ciRes] = await Promise.all([
         apiFetch<ProfileConsents>(

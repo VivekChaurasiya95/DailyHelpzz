@@ -136,6 +136,11 @@ export default function RequestDetailScreen() {
 
   const load = useCallback(async () => {
     setError(null);
+    if (!persona.id) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
     try {
       const res = await apiFetch<RequestDetail>(
         `/api/assistance-requests/${requestId}`,
@@ -593,7 +598,6 @@ export default function RequestDetailScreen() {
                       return apiFetch(`/api/plans/${plan.id}/approve`, persona.id, {
                         method: "POST",
                         body: JSON.stringify({
-                          selectedProviderId,
                           autoMatchNearest: true,
                           latitude: gps.lat,
                           longitude: gps.lng,

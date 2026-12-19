@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { Platform } from "react-native";
 
 const DEFAULT_HOST =
@@ -9,6 +9,8 @@ const envApiUrl = (
 ).process?.env?.EXPO_PUBLIC_API_BASE_URL;
 
 export const API_BASE_URL = envApiUrl ?? DEFAULT_HOST;
+
+const SESSION_STORAGE_KEY = "dailyhelpz_auth_session_v1";
 
 export interface AuthUser {
   id: string;
@@ -35,6 +37,36 @@ const GUEST_USER: AuthUser = {
   initials: "?",
 };
 
+interface StoredSession {
+  currentUser: AuthUser | null;
+  familyId: string | null;
+  providerSession: ProviderSession | null;
+}
+
+function readStoredSession(): StoredSession {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+      if (raw) {
+        return JSON.parse(raw) as StoredSession;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return { currentUser: null, familyId: null, providerSession: null };
+}
+
+function writeStoredSession(session: StoredSession): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 interface PersonaContextValue {
   persona: AuthUser;
   isAuthenticated: boolean;
@@ -58,30 +90,42 @@ const PersonaContext = createContext<PersonaContextValue>({
 });
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [familyId, setFamilyId] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(
+    () => readStoredSession().currentUser
+  );
+  const [familyId, setFamilyIdState] = useState<string | null>(
+    () => readStoredSession().familyId
+  );
   const [providerSession, setProviderSession] =
-    useState<ProviderSession | null>(null);
+    useState<ProviderSession | null>(() => readStoredSession().providerSession);
+
+  useEffect(() => {
+    writeStoredSession({ currentUser, familyId, providerSession });
+  }, [currentUser, familyId, providerSession]);
 
   const persona = currentUser ?? GUEST_USER;
   const isAuthenticated = Boolean(currentUser?.id || providerSession?.id);
 
+  const setFamilyId = (id: string | null) => {
+    setFamilyIdState(id);
+  };
+
   const loginAsUser = (user: AuthUser, newFamilyId?: string | null) => {
     setProviderSession(null);
     setCurrentUser(user);
-    setFamilyId(newFamilyId ?? null);
+    setFamilyIdState(newFamilyId ?? null);
   };
 
   const loginAsProvider = (provider: ProviderSession) => {
     setCurrentUser(null);
-    setFamilyId(null);
+    setFamilyIdState(null);
     setProviderSession(provider);
   };
 
   const clearCustomAuth = () => {
     setCurrentUser(null);
     setProviderSession(null);
-    setFamilyId(null);
+    setFamilyIdState(null);
   };
 
   return (
