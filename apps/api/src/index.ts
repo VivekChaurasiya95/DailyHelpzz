@@ -64,6 +64,12 @@ app.setErrorHandler((error, _req, reply) => {
   });
 });
 
+app.get("/", async () => ({
+  status: "ok",
+  service: "dailyhelpz-api",
+  health: "/health",
+}));
+
 app.get("/health", async () => {
   await prisma.$queryRaw`SELECT 1`;
   return {

@@ -1,14 +1,32 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 
-const DEFAULT_HOST =
-  Platform.OS === "android" ? "http://10.0.2.2:3001" : "http://localhost:3001";
+function resolveDefaultApiUrl(): string {
+  if (Platform.OS === "web") {
+    return "http://localhost:3001";
+  }
+  const rawHostUri =
+    Constants.expoConfig?.hostUri ??
+    (
+      Constants as {
+        manifest2?: { extra?: { expoGo?: { debuggerHost?: string } } };
+      }
+    ).manifest2?.extra?.expoGo?.debuggerHost;
+  const host = rawHostUri?.split(":")[0];
+  if (host) {
+    if (Platform.OS === "android" && (host === "localhost" || host === "127.0.0.1")) {
+      return "http://10.0.2.2:3001";
+    }
+    return `http://${host}:3001`;
+  }
+  return Platform.OS === "android" ? "http://10.0.2.2:3001" : "http://localhost:3001";
+}
 
-const envApiUrl = (
-  globalThis as { process?: { env?: Record<string, string | undefined> } }
-).process?.env?.EXPO_PUBLIC_API_BASE_URL;
+const envApiUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 
-export const API_BASE_URL = envApiUrl ?? DEFAULT_HOST;
+export const API_BASE_URL =
+  envApiUrl && envApiUrl.length > 0 ? envApiUrl : resolveDefaultApiUrl();
 
 const SESSION_STORAGE_KEY = "dailyhelpz_auth_session_v1";
 
