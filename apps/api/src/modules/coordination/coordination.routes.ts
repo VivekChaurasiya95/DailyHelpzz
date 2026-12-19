@@ -331,6 +331,125 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     return { task: updatedTask };
   });
 
+  app.post("/api/coordination-tasks/:taskId/sms-sent", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: { request: true, selectedProvider: true },
+    });
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    const updatedTask = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: { smsSentAt: new Date() },
+      include: {
+        assignedToUser: { select: { id: true, displayName: true } },
+        selectedProvider: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "SMS_SENT",
+      summary: `Sent booking SMS to ${
+        task.selectedProvider?.name ?? "service provider"
+      } (${task.selectedProvider?.phoneLabel ?? "N/A"}).`,
+      metadata: { taskId: task.id, providerId: task.selectedProviderId },
+    });
+
+    return { task: updatedTask };
+  });
+
+  app.post("/api/coordination-tasks/:taskId/confirm-sms", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: { request: true, selectedProvider: true },
+    });
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    const updatedTask = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: {
+        smsSentAt: task.smsSentAt ?? new Date(),
+        smsConfirmedAt: new Date(),
+      },
+      include: {
+        assignedToUser: { select: { id: true, displayName: true } },
+        selectedProvider: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "SMS_CONFIRMED",
+      summary: `SMS booking confirmed with ${
+        task.selectedProvider?.name ?? "service provider"
+      }. In-app dialer call is now unlocked.`,
+      metadata: { taskId: task.id },
+    });
+
+    return { task: updatedTask };
+  });
+
+  app.post("/api/coordination-tasks/:taskId/call", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: { request: true, selectedProvider: true },
+    });
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    if (!task.smsConfirmedAt) {
+      throw new AppError(
+        409,
+        "SMS_CONFIRMATION_REQUIRED",
+        "Confirm the SMS booking details before initiating the call."
+      );
+    }
+
+    const updatedTask = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: { callInitiatedAt: new Date() },
+      include: {
+        assignedToUser: { select: { id: true, displayName: true } },
+        selectedProvider: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "CALL_INITIATED",
+      summary: `Initiated 404-style dialer call to ${
+        task.selectedProvider?.name ?? "service provider"
+      } (${task.selectedProvider?.phoneLabel ?? "N/A"}).`,
+      metadata: { taskId: task.id, phone: task.selectedProvider?.phoneLabel },
+    });
+
+    return { task: updatedTask };
+  });
+
   app.post("/api/coordination-tasks/:taskId/complete", async (req) => {
     const { taskId } = TaskParamsSchema.parse(req.params);
     const actorUserId = await resolveActorUserId(req);

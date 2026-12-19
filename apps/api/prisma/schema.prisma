@@ -86,6 +86,9 @@ enum EventType {
   TASK_CLAIMED
   TASK_REASSIGNED
   TASK_COMPLETED
+  SMS_SENT
+  SMS_CONFIRMED
+  CALL_INITIATED
   NOTIFICATION_SENT
   CONSENT_GRANTED
   CONSENT_REVOKED
@@ -238,6 +241,9 @@ model CoordinationTask {
   preferredTimeWindow String?
   needsTransport      Boolean    @default(false)
   externalReference   String?
+  smsSentAt           DateTime?
+  smsConfirmedAt      DateTime?
+  callInitiatedAt     DateTime?
   idempotencyKey      String     @unique
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
@@ -269,6 +275,7 @@ model Provider {
   id                String   @id
   name              String
   category          String
+  serviceTag        String   @default("General Service")
   addressLabel      String
   phoneLabel        String
   latitude          Float?

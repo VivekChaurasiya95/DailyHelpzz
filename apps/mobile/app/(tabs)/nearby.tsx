@@ -1,0 +1,334 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import {
+  Edit3,
+  MapPin,
+  MessageSquare,
+  Navigation,
+  Phone,
+  RefreshCw,
+} from "lucide-react-native";
+import { apiFetch, DEFAULT_FAMILY_ID, usePersona } from "@/lib/api";
+import {
+  getCurrentGpsCoords,
+  GOOGLE_MAPS_API_KEY_PLACEHOLDER,
+  type GpsCoords,
+  openDeviceDialer,
+  openRouteToProvider,
+  sendDeviceSms,
+} from "@/lib/comms";
+import { CARD_SHADOW, COLORS } from "@/theme";
+import { safeHaptic } from "@/components/PremiumUI";
+
+interface NearbyProvider {
+  id: string;
+  name: string;
+  category: string;
+  serviceTag: string;
+  addressLabel: string;
+  phoneLabel: string;
+  latitude: number | null;
+  longitude: number | null;
+  availabilityLabel: string;
+  distanceKm: number | null;
+}
+
+export default function NearbyServicesTab() {
+  const { persona } = usePersona();
+  const [coords, setCoords] = useState<GpsCoords | null>(null);
+  const [providers, setProviders] = useState<NearbyProvider[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const loadNearby = useCallback(async () => {
+    setLoading(true);
+    try {
+      const gps = await getCurrentGpsCoords();
+      setCoords(gps);
+      const res = await apiFetch<{ providers: NearbyProvider[] }>(
+        `/api/families/${DEFAULT_FAMILY_ID}/providers/nearby?lat=${gps.lat}&lng=${gps.lng}`,
+        persona.id
+      );
+      setProviders(res.providers);
+    } finally {
+      setLoading(false);
+    }
+  }, [persona.id]);
+
+  useEffect(() => {
+    void loadNearby();
+  }, [loadNearby]);
+
+  const handleSavePhone = async (providerId: string) => {
+    if (phoneDraft.trim().length < 5) return;
+    safeHaptic();
+    await apiFetch(
+      `/api/families/${DEFAULT_FAMILY_ID}/providers/${providerId}`,
+      persona.id,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ phoneLabel: phoneDraft.trim() }),
+      }
+    );
+    setEditingId(null);
+    setStatusMsg("Updated provider contact number.");
+    await loadNearby();
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.topRow}>
+        <View>
+          <Text style={styles.title}>Nearby Services &amp; GPS</Text>
+          <Text style={styles.sub}>
+            4 service-tagged contacts sorted by distance from your location
+          </Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => {
+            safeHaptic();
+            void loadNearby();
+          }}
+          style={styles.refreshBtn}
+        >
+          <RefreshCw size={15} color={COLORS.primary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* GPS & Google Maps API Placeholder Banner */}
+      <View style={styles.gpsCard}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <MapPin size={15} color={COLORS.primary} />
+          <Text style={styles.gpsTitle}>
+            GPS: {coords ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : "Locating..."}
+          </Text>
+        </View>
+        <Text style={styles.gpsSub}>
+          Source: {coords?.source ?? "initializing"} ·{" "}
+          {GOOGLE_MAPS_API_KEY_PLACEHOLDER
+            ? "Google Maps SDK active"
+            : "Google Maps API Key Placeholder (using device GPS + Maps route links)"}
+        </Text>
+      </View>
+
+      {statusMsg && (
+        <View style={styles.toast}>
+          <Text style={styles.toastText}>{statusMsg}</Text>
+        </View>
+      )}
+
+      {loading ? (
+        <ActivityIndicator color={COLORS.primary} style={{ marginTop: 24 }} />
+      ) : (
+        providers.map((p) => (
+          <View key={p.id} style={styles.card}>
+            <View style={styles.topRow}>
+              <View style={styles.tagBadge}>
+                <Text style={styles.tagText}>{p.serviceTag}</Text>
+              </View>
+              {p.distanceKm != null && (
+                <Text style={styles.distance}>{p.distanceKm} km away</Text>
+              )}
+            </View>
+
+            <Text style={styles.name}>{p.name}</Text>
+            <Text style={styles.meta}>{p.addressLabel}</Text>
+            <Text style={styles.avail}>{p.availabilityLabel}</Text>
+
+            {editingId === p.id ? (
+              <View style={styles.editRow}>
+                <TextInput
+                  value={phoneDraft}
+                  onChangeText={setPhoneDraft}
+                  placeholder="+91..."
+                  keyboardType="phone-pad"
+                  style={styles.phoneInput}
+                />
+                <TouchableOpacity
+                  onPress={() => handleSavePhone(p.id)}
+                  style={styles.saveBtn}
+                >
+                  <Text style={styles.saveBtnText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.phoneRow}>
+                <Text style={styles.phoneText}>Contact: {p.phoneLabel}</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setEditingId(p.id);
+                    setPhoneDraft(p.phoneLabel);
+                  }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                >
+                  <Edit3 size={12} color={COLORS.primary} />
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <View style={styles.actions}>
+              <TouchableOpacity
+                onPress={async () => {
+                  safeHaptic();
+                  await sendDeviceSms(
+                    p.phoneLabel,
+                    `DailyHelpz (${persona.name}): Requesting ${p.serviceTag} assistance from ${p.name}. Please confirm availability.`
+                  );
+                  setStatusMsg(`Opened SMS composer for ${p.name}.`);
+                }}
+                style={styles.actionBtn}
+              >
+                <MessageSquare size={14} color={COLORS.ink} />
+                <Text style={styles.actionText}>SMS</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={async () => {
+                  safeHaptic();
+                  await openDeviceDialer(p.phoneLabel);
+                }}
+                style={styles.actionBtn}
+              >
+                <Phone size={14} color={COLORS.primary} />
+                <Text style={[styles.actionText, { color: COLORS.primary }]}>
+                  Call
+                </Text>
+              </TouchableOpacity>
+
+              {p.latitude != null && p.longitude != null && coords && (
+                <TouchableOpacity
+                  onPress={async () => {
+                    safeHaptic();
+                    await openRouteToProvider(coords, p.latitude!, p.longitude!);
+                  }}
+                  style={styles.routeBtn}
+                >
+                  <Navigation size={14} color="#FFFFFF" />
+                  <Text style={styles.routeText}>Track Route</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, gap: 12, paddingBottom: 36 },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  title: { fontSize: 20, fontWeight: "700", color: COLORS.ink },
+  sub: { fontSize: 12, color: COLORS.inkMuted, marginTop: 2 },
+  refreshBtn: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    padding: 10,
+  },
+  gpsCard: {
+    backgroundColor: COLORS.surfaceTint,
+    borderColor: COLORS.borderTint,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 12,
+    gap: 4,
+  },
+  gpsTitle: { fontSize: 13, fontWeight: "700", color: COLORS.primary },
+  gpsSub: { fontSize: 11, color: COLORS.inkSecondary },
+  toast: {
+    backgroundColor: COLORS.emeraldBg,
+    borderRadius: 12,
+    padding: 10,
+  },
+  toastText: { fontSize: 12, fontWeight: "600", color: COLORS.emeraldInk },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    gap: 8,
+    ...CARD_SHADOW,
+  },
+  tagBadge: {
+    backgroundColor: COLORS.surfaceTint,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  tagText: { fontSize: 11, fontWeight: "700", color: COLORS.primary },
+  distance: { fontSize: 12, fontWeight: "700", color: COLORS.inkSecondary },
+  name: { fontSize: 16, fontWeight: "700", color: COLORS.ink },
+  meta: { fontSize: 12, color: COLORS.inkMuted },
+  avail: { fontSize: 12, color: COLORS.primary, fontWeight: "600" },
+  phoneRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 4,
+  },
+  phoneText: { fontSize: 13, fontWeight: "600", color: COLORS.ink },
+  editLink: { fontSize: 12, fontWeight: "600", color: COLORS.primary },
+  editRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+  phoneInput: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13,
+  },
+  saveBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  saveBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  actions: { flexDirection: "row", gap: 8, marginTop: 4 },
+  actionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  actionText: { fontSize: 12, fontWeight: "700", color: COLORS.ink },
+  routeBtn: {
+    flex: 1.2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: COLORS.primary,
+    borderRadius: 12,
+    paddingVertical: 10,
+  },
+  routeText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+});
+

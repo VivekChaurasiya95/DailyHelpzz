@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Activity, ClipboardList, Home, Users } from "lucide-react-native";
+import { Activity, ClipboardList, Home, MapPin, Users } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS } from "@/theme";
 import { PremiumHeader } from "@/components/PremiumUI";
@@ -39,6 +39,15 @@ export default function TabsLayout() {
             title: "Requests",
             tabBarIcon: ({ color, size }) => (
               <ClipboardList size={size} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="nearby"
+          options={{
+            title: "Nearby",
+            tabBarIcon: ({ color, size }) => (
+              <MapPin size={size} color={color} />
             ),
           }}
         />

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { UpdateProviderContactSchema } from "@dailyhelpz/contracts";
 import { prisma } from "../../lib/prisma.js";
 import {
   assertFamilyMember,
@@ -20,6 +21,35 @@ const ActivityQuerySchema = z.object({
   requestId: z.string().optional(),
   memberUserId: z.string().optional(),
 });
+
+const NearbyQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+});
+
+const ProviderParamsSchema = z.object({
+  familyId: z.string().min(1),
+  providerId: z.string().min(1),
+});
+
+function haversineKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 100) / 100;
+}
 
 const ProviderQuerySchema = z.object({
   category: z.string().optional(),
@@ -157,6 +187,42 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
     });
     return { providers };
+  });
+
+  app.get("/api/families/:familyId/providers/nearby", async (req) => {
+    const { familyId } = FamilyParamsSchema.parse(req.params);
+    const { lat, lng } = NearbyQuerySchema.parse(req.query);
+    const actorUserId = await resolveActorUserId(req);
+    await assertFamilyMember(familyId, actorUserId);
+
+    const providers = await prisma.provider.findMany();
+    const withDistance = providers
+      .map((p) => ({
+        ...p,
+        distanceKm:
+          p.latitude != null && p.longitude != null
+            ? haversineKm(lat, lng, p.latitude, p.longitude)
+            : null,
+      }))
+      .sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
+
+    return { origin: { lat, lng }, providers: withDistance };
+  });
+
+  app.patch("/api/families/:familyId/providers/:providerId", async (req) => {
+    const { familyId, providerId } = ProviderParamsSchema.parse(req.params);
+    const body = UpdateProviderContactSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+    await assertFamilyMember(familyId, actorUserId);
+
+    const provider = await prisma.provider.update({
+      where: { id: providerId },
+      data: {
+        phoneLabel: body.phoneLabel,
+        ...(body.addressLabel ? { addressLabel: body.addressLabel } : {}),
+      },
+    });
+    return { provider };
   });
 }
 

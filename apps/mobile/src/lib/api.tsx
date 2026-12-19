@@ -45,6 +45,14 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     profileId: "prof_priya",
     initials: "PN",
   },
+  {
+    id: DEMO_USERS.ROHAN,
+    name: "Rohan Sharma",
+    shortName: "Rohan",
+    roleLabel: "Adult Child · Member",
+    profileId: "prof_rohan",
+    initials: "RS",
+  },
 ];
 
 export const DEFAULT_FAMILY_ID = DEMO_FAMILY_ID;
