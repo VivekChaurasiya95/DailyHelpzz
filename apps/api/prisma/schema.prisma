@@ -111,6 +111,7 @@ model User {
   activityEvents   ActivityEvent[]
   requestComments  RequestComment[]
   routineCheckIns  RoutineCheckIn[]
+  providerReviews  ProviderReview[]
 }
 
 model Family {
@@ -297,7 +298,24 @@ model Provider {
   availabilityLabel String
   createdAt         DateTime @default(now())
 
-  tasks CoordinationTask[]
+  tasks   CoordinationTask[]
+  reviews ProviderReview[]
+}
+
+model ProviderReview {
+  id           String   @id @default(cuid())
+  providerId   String
+  taskId       String?  @unique
+  authorUserId String?
+  authorName   String
+  rating       Int
+  comment      String?
+  createdAt    DateTime @default(now())
+
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  author   User?    @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@index([providerId, createdAt])
 }
 
 model RequestComment {

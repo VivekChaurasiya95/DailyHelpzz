@@ -463,6 +463,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               select: {
                 id: true,
                 category: true,
+                originalMessage: true,
                 normalizedSummary: true,
                 status: true,
                 requesterProfile: {
@@ -471,6 +472,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               },
             },
           },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        },
+        reviews: {
           orderBy: { createdAt: "desc" },
           take: 25,
         },
@@ -481,17 +486,73 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       throw new AppError(404, "PROVIDER_NOT_FOUND", "Service provider not found.");
     }
 
+    const mappedTasks = provider.tasks.map((task) => ({
+      ...task,
+      providerDistanceKm:
+        provider.latitude == null ||
+        provider.longitude == null ||
+        isLegacyDelhiFallback(
+          provider.latitude,
+          provider.longitude,
+          provider.addressLabel
+        )
+          ? null
+          : task.providerDistanceKm,
+    }));
+
+    const pendingNotifications = mappedTasks
+      .filter(
+        (t) =>
+          !t.smsConfirmedAt &&
+          t.providerStatus !== "ACCEPTED" &&
+          t.providerStatus !== "DECLINED"
+      )
+      .map((t) => ({
+        id: `notif_${t.id}`,
+        taskId: t.id,
+        requesterName: t.request.requesterProfile.displayName,
+        relationshipLabel: t.request.requesterProfile.relationshipLabel,
+        category: t.request.category,
+        summary: t.request.normalizedSummary ?? t.request.originalMessage,
+        preferredTimeWindow: t.preferredTimeWindow,
+        distanceKm: t.providerDistanceKm,
+        createdAt: t.createdAt,
+        isUnread: true,
+      }));
+
+    const completedCount = mappedTasks.filter(
+      (t) => t.status === "COMPLETED" || t.request.status === "COMPLETED"
+    ).length;
+    const acceptedCount = mappedTasks.filter(
+      (t) => t.providerStatus === "ACCEPTED" || Boolean(t.smsConfirmedAt)
+    ).length;
+
+    const reviewCount = provider.reviews.length;
+    const averageRating =
+      reviewCount > 0
+        ? Number(
+            (
+              provider.reviews.reduce((sum, r) => sum + r.rating, 0) /
+              reviewCount
+            ).toFixed(1)
+          )
+        : null;
+
     return {
       provider: {
         ...sanitizeProvider(provider),
-        tasks: provider.tasks.map((task) => ({
-          ...task,
-          providerDistanceKm:
-            provider.latitude == null || provider.longitude == null ||
-            isLegacyDelhiFallback(provider.latitude, provider.longitude, provider.addressLabel)
-              ? null : task.providerDistanceKm,
-        })),
+        tasks: mappedTasks,
       },
+      insights: {
+        totalRequests: mappedTasks.length,
+        pendingCount: pendingNotifications.length,
+        acceptedCount,
+        completedCount,
+        averageRating,
+        reviewCount,
+      },
+      notifications: pendingNotifications,
+      reviews: provider.reviews,
     };
   });
 

@@ -721,6 +721,73 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     return { task: updated, template };
   });
 
+  app.post("/api/coordination-tasks/:taskId/review", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const body = z
+      .object({
+        rating: z.number().int().min(1).max(5),
+        comment: z.string().trim().max(500).optional(),
+      })
+      .parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: {
+        request: true,
+        selectedProvider: true,
+      },
+    });
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    if (!task.selectedProviderId || !task.selectedProvider) {
+      throw new AppError(
+        400,
+        "NO_PROVIDER",
+        "No service provider is assigned to this task yet."
+      );
+    }
+
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    const author = await prisma.user.findUnique({
+      where: { id: actorUserId },
+      select: { displayName: true },
+    });
+
+    const review = await prisma.providerReview.upsert({
+      where: { taskId: task.id },
+      update: {
+        rating: body.rating,
+        comment: body.comment?.trim() || null,
+      },
+      create: {
+        providerId: task.selectedProviderId,
+        taskId: task.id,
+        authorUserId: actorUserId,
+        authorName: author?.displayName ?? "Family Member",
+        rating: body.rating,
+        comment: body.comment?.trim() || null,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "NOTIFICATION_SENT",
+      summary: `Rated ${task.selectedProvider.name} ${body.rating}/5 stars.`,
+      metadata: {
+        taskId: task.id,
+        providerId: task.selectedProviderId,
+        rating: body.rating,
+      },
+    });
+
+    return { review };
+  });
+
   // P1: Controlled 404Error Emergency Simulation (explicitly demo-only)
   app.post("/api/emergency-simulation", async (req) => {
     const body = SimulateEmergencyInputSchema.parse(req.body);

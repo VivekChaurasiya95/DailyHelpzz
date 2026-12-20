@@ -23,6 +23,7 @@ import {
   Navigation,
   Phone,
   ShieldCheck,
+  Star,
   XCircle,
 } from "lucide-react-native";
 import { apiFetch, usePersona } from "@/lib/api";
@@ -142,6 +143,9 @@ export default function RequestDetailScreen() {
     useState(false);
   const [clarificationNote, setClarificationNote] = useState("");
   const [commentBody, setCommentBody] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSavedTaskId, setReviewSavedTaskId] = useState<string | null>(null);
   const [routeOrigin, setRouteOrigin] = useState<GpsCoords | null>(null);
   const [routeModalProvider, setRouteModalProvider] = useState<{
     name: string;
@@ -993,6 +997,70 @@ export default function RequestDetailScreen() {
                   </TouchableOpacity>
                 </View>
               )}
+
+              {t.selectedProvider &&
+                (t.status === "IN_PROGRESS" || t.status === "COMPLETED") && (
+                  <View style={styles.templatePreview}>
+                    <Text style={styles.label}>
+                      Rate {t.selectedProvider.name}
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <TouchableOpacity
+                          key={star}
+                          onPress={() => {
+                            safeHaptic();
+                            setReviewRating(star);
+                          }}
+                        >
+                          <Star
+                            size={20}
+                            color={
+                              star <= reviewRating ? "#D97706" : COLORS.borderStrong
+                            }
+                            fill={
+                              star <= reviewRating ? "#D97706" : "transparent"
+                            }
+                          />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TextInput
+                      value={reviewComment}
+                      onChangeText={setReviewComment}
+                      placeholder="Optional feedback for the provider..."
+                      placeholderTextColor={COLORS.inkMuted}
+                      style={styles.input}
+                    />
+                    <TouchableOpacity
+                      disabled={busy}
+                      onPress={() =>
+                        runAction(async () => {
+                          await apiFetch(
+                            `/api/coordination-tasks/${t.id}/review`,
+                            persona.id,
+                            {
+                              method: "POST",
+                              body: JSON.stringify({
+                                rating: reviewRating,
+                                comment: reviewComment.trim() || undefined,
+                              }),
+                            }
+                          );
+                          setReviewSavedTaskId(t.id);
+                          setReviewComment("");
+                        })
+                      }
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {reviewSavedTaskId === t.id
+                          ? "Review Saved ✓"
+                          : "Submit Rating & Review"}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
             </View>
           ))}
         </View>
