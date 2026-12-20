@@ -4,11 +4,23 @@ const DEV_AUTH_SECRET = "dailyhelpz-dev-auth-secret-change-in-prod";
 const DEV_ENC_SEED = "dailyhelpz-dev-aes256-key-change-in-prod";
 const ENC_PREFIX = "enc:v1:";
 
+let warnedMissingAuthSecret = false;
+
 function getAuthSecret(): string {
   const configured = process.env.AUTH_SECRET?.trim();
   if (configured && configured.length >= 16) return configured;
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET (>= 16 chars) is required in production.");
+  if (process.env.NODE_ENV === "production" && !warnedMissingAuthSecret) {
+    warnedMissingAuthSecret = true;
+    console.warn(
+      "[security] AUTH_SECRET is not set; deriving fallback signing key. Set AUTH_SECRET (>= 16 chars) in production."
+    );
+  }
+  const dbUrl = process.env.DATABASE_URL?.trim();
+  if (dbUrl) {
+    return crypto
+      .createHash("sha256")
+      .update(`${DEV_AUTH_SECRET}:${dbUrl}`)
+      .digest("hex");
   }
   return DEV_AUTH_SECRET;
 }
@@ -21,7 +33,11 @@ function getEncryptionKey(): Buffer {
     }
     return crypto.createHash("sha256").update(raw).digest();
   }
-  return crypto.createHash("sha256").update(DEV_ENC_SEED).digest();
+  const dbUrl = process.env.DATABASE_URL?.trim();
+  return crypto
+    .createHash("sha256")
+    .update(dbUrl ? `${DEV_ENC_SEED}:${dbUrl}` : DEV_ENC_SEED)
+    .digest();
 }
 
 export interface SessionTokenPayload {
