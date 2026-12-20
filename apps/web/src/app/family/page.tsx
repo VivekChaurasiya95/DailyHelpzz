@@ -40,7 +40,11 @@ export default function FamilyListPage() {
           persona.id
         ),
         apiFetch<{
-          family: {
+          id?: string;
+          name?: string;
+          inviteCode?: string | null;
+          memberships?: MembershipItem[];
+          family?: {
             id: string;
             name: string;
             inviteCode?: string | null;
@@ -48,10 +52,11 @@ export default function FamilyListPage() {
           };
         }>(`/api/families/${familyId}`, persona.id),
       ]);
-      setMembers(membersRes.members);
-      setFamilyName(familyRes.family.name);
-      setInviteCode(familyRes.family.inviteCode ?? null);
-      setMemberships(familyRes.family.memberships ?? []);
+      const fam = familyRes.family ?? familyRes;
+      setMembers(membersRes.members ?? []);
+      setFamilyName(fam?.name ?? "Your Family");
+      setInviteCode(fam?.inviteCode ?? null);
+      setMemberships(fam?.memberships ?? []);
     } finally {
       setLoading(false);
     }

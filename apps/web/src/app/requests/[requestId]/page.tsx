@@ -12,6 +12,7 @@ import {
   Printer,
   Share2,
   ShieldCheck,
+  Star,
   XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -132,6 +133,9 @@ export default function RequestDetailPage() {
   const [copiedUpdate, setCopiedUpdate] = useState(false);
   const [clarificationNote, setClarificationNote] = useState("");
   const [commentBody, setCommentBody] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSavedTaskId, setReviewSavedTaskId] = useState<string | null>(null);
 
   const loadDetail = async () => {
     setLoading(true);
@@ -1019,6 +1023,79 @@ export default function RequestDetailPage() {
                   </button>
                 </div>
               )}
+
+              {task.selectedProvider &&
+                (task.status === "IN_PROGRESS" ||
+                  task.status === "COMPLETED") && (
+                  <div className="w-full rounded-xl border border-[#e4dfd5] bg-[#faf8f5] p-3.5 space-y-2.5 mt-2">
+                    <p className="text-xs font-semibold text-[#1c2421]">
+                      Rate {task.selectedProvider.name}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setReviewRating(star)}
+                          className="p-0.5"
+                          aria-label={`Rate ${star} stars`}
+                        >
+                          <Star
+                            className={`w-5 h-5 ${
+                              star <= reviewRating
+                                ? "text-amber-500 fill-amber-500"
+                                : "text-[#d6cfc2]"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      placeholder="Optional feedback for the provider..."
+                      className="w-full rounded-lg border border-[#d6cfc2] bg-white px-3 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionBusy(true);
+                        setError(null);
+                        try {
+                          await apiFetch(
+                            `/api/coordination-tasks/${task.id}/review`,
+                            persona.id,
+                            {
+                              method: "POST",
+                              body: JSON.stringify({
+                                rating: reviewRating,
+                                comment: reviewComment.trim() || undefined,
+                              }),
+                            }
+                          );
+                          setReviewSavedTaskId(task.id);
+                          setReviewComment("");
+                          await loadDetail();
+                        } catch (err) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not save review"
+                          );
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                      className="rounded-lg border border-[#d6cfc2] bg-white px-3 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52]"
+                    >
+                      {reviewSavedTaskId === task.id
+                        ? "Review Saved ✓"
+                        : "Submit Rating & Review"}
+                    </button>
+                  </div>
+                )}
             </div>
           ))}
         </section>
