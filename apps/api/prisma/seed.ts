@@ -1,7 +1,14 @@
 import "dotenv/config";
+import crypto from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const key = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${key}`;
+}
 
 async function main() {
   console.log("Cleaning legacy hardcoded demo family/users and seeding service providers...");
@@ -20,12 +27,14 @@ async function main() {
     where: { id: "prov_harbor_care", tasks: { none: {} } },
   });
 
-  // 4 Real Service-Tagged Provider Contacts (preserving user-provided phone numbers)
+  // 4 Real Service-Tagged Provider Contacts (preserving user-provided phone numbers & emails, without personal names)
+  const demoProviderPasswordHash = hashPassword("DailyHelpz@2026");
   const serviceProviders = [
     {
       id: "prov_greenwood_clinic",
       name: "Greenwood Community Clinic",
-      email: "clinic@service.dailyhelpz.local",
+      email: "vivekchaurasiya9589@gmail.com",
+      passwordHash: demoProviderPasswordHash,
       category: "MEDICAL_VISIT_COORDINATION",
       serviceTag: "Medical & Clinic",
       addressLabel: "142 Oakridge Ave, Sector 14",
@@ -42,7 +51,8 @@ async function main() {
     {
       id: "prov_care_ride",
       name: "CareRide Mobility Partner",
-      email: "transport@service.dailyhelpz.local",
+      email: "aringupta2244@gmail.com",
+      passwordHash: demoProviderPasswordHash,
       category: "TRANSPORT_ASSISTANCE",
       serviceTag: "Transport & Rides",
       addressLabel: "Metro Gate 2 Stand, Sector 12",
@@ -59,7 +69,8 @@ async function main() {
     {
       id: "prov_home_assist",
       name: "HomeAssist Household Care",
-      email: "household@service.dailyhelpz.local",
+      email: "dargarkrish@gmail.com",
+      passwordHash: demoProviderPasswordHash,
       category: "HOUSEHOLD_HELP",
       serviceTag: "Household & Repairs",
       addressLabel: "24 Market Lane, Block B",
@@ -76,7 +87,8 @@ async function main() {
     {
       id: "prov_rapid_aid",
       name: "RapidAid Urgent Support",
-      email: "urgent@service.dailyhelpz.local",
+      email: "om31batham10@gmail.com",
+      passwordHash: demoProviderPasswordHash,
       category: "URGENT_CONCERN",
       serviceTag: "Urgent & Emergency",
       addressLabel: "City Care Hub, Ring Road",

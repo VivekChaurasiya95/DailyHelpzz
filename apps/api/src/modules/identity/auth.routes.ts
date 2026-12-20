@@ -356,10 +356,41 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
   app.post("/api/auth/provider/signup", async (req, reply) => {
     const body = ProviderSignupInputSchema.parse(req.body);
+    const emailLower = body.email.toLowerCase();
     const existing = await prisma.provider.findUnique({
-      where: { email: body.email.toLowerCase() },
+      where: { email: emailLower },
     });
+
+    const profileData = {
+      name: body.name,
+      email: emailLower,
+      passwordHash: hashPassword(body.password),
+      phoneLabel: body.phoneLabel,
+      category: body.category,
+      serviceTag: body.serviceTag,
+      addressLabel: body.addressLabel,
+      serviceArea: body.serviceArea ?? "Local neighborhood (5 km radius)",
+      operatingHours: body.operatingHours ?? "8:00 AM - 8:00 PM",
+      hourlyRateLabel:
+        body.hourlyRateLabel ?? "Standard visit fee (confirm via SMS)",
+      bio: body.bio ?? "Verified family care service provider.",
+      isDemoData: false,
+      availabilityLabel: `${body.operatingHours ?? "8:00 AM - 8:00 PM"} · SMS + Call`,
+    };
+
     if (existing) {
+      // Allow claiming/updating one of the 4 seeded demo providers during live demos
+      if (existing.id.startsWith("prov_")) {
+        const updated = await prisma.provider.update({
+          where: { id: existing.id },
+          data: profileData,
+        });
+        return reply.status(200).send({
+          role: "SERVICE_PROVIDER",
+          token: signSessionToken(updated.id, "SERVICE_PROVIDER"),
+          provider: sanitizeProvider(updated),
+        });
+      }
       throw new AppError(
         409,
         "EMAIL_TAKEN",
@@ -369,21 +400,9 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const provider = await prisma.provider.create({
       data: {
-        name: body.name,
-        email: body.email.toLowerCase(),
-        passwordHash: hashPassword(body.password),
-        phoneLabel: body.phoneLabel,
-        category: body.category,
-        serviceTag: body.serviceTag,
-        addressLabel: body.addressLabel,
-        serviceArea: body.serviceArea ?? "Local neighborhood (5 km radius)",
-        operatingHours: body.operatingHours ?? "8:00 AM - 8:00 PM",
-        hourlyRateLabel: body.hourlyRateLabel ?? "Standard visit fee (confirm via SMS)",
-        bio: body.bio ?? "Verified family care service provider.",
+        ...profileData,
         latitude: 28.6145,
         longitude: 77.21,
-        isDemoData: false,
-        availabilityLabel: `${body.operatingHours ?? "8:00 AM - 8:00 PM"} · SMS + Call`,
       },
     });
 
