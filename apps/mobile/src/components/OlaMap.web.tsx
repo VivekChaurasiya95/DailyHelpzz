@@ -43,6 +43,7 @@ export default function OlaMap({
             srcDoc={html}
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
             style={{
+              display: "block",
               position: "absolute",
               inset: 0,
               height: "100%",

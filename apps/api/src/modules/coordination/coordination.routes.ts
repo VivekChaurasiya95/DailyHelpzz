@@ -7,7 +7,11 @@ import {
   RejectPlanInputSchema,
   SimulateEmergencyInputSchema,
 } from "@dailyhelpz/contracts";
-import { AppError, isLegacyDelhiFallback } from "@dailyhelpz/shared";
+import {
+  AppError,
+  geocodeLocationText,
+  isLegacyDelhiFallback,
+} from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 import {
   assertFamilyMember,
@@ -185,8 +189,42 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       ? await prisma.provider.findUnique({ where: { id: resolvedProviderId } })
       : null;
 
-    if (matchedProvider && (matchedProvider.latitude == null || matchedProvider.longitude == null || isLegacyDelhiFallback(matchedProvider.latitude, matchedProvider.longitude, matchedProvider.addressLabel))) {
-      throw new AppError(422, "PROVIDER_LOCATION_UNAVAILABLE", "This provider's map location needs correction before booking. Choose another provider.");
+    if (
+      matchedProvider &&
+      (matchedProvider.latitude == null ||
+        matchedProvider.longitude == null ||
+        isLegacyDelhiFallback(
+          matchedProvider.latitude,
+          matchedProvider.longitude,
+          matchedProvider.addressLabel
+        ))
+    ) {
+      const olaApiKey =
+        process.env.OLA_MAPS_API_KEY ??
+        process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
+      const geocoded = matchedProvider.addressLabel
+        ? await geocodeLocationText(matchedProvider.addressLabel, olaApiKey)
+        : null;
+      if (geocoded) {
+        matchedProvider = await prisma.provider.update({
+          where: { id: matchedProvider.id },
+          data: { latitude: geocoded.lat, longitude: geocoded.lng },
+        });
+        if (body.latitude != null && body.longitude != null) {
+          matchedDistanceKm = haversineKm(
+            body.latitude,
+            body.longitude,
+            geocoded.lat,
+            geocoded.lng
+          );
+        }
+      } else {
+        throw new AppError(
+          422,
+          "PROVIDER_LOCATION_UNAVAILABLE",
+          "This provider's map location needs correction before booking. Choose another provider."
+        );
+      }
     }
 
     if (!matchedProvider) {

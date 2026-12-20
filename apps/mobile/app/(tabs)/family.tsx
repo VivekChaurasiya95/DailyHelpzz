@@ -96,7 +96,11 @@ export default function FamilyTab() {
           persona.id
         ),
         apiFetch<{
-          family: {
+          id?: string;
+          name?: string;
+          inviteCode?: string | null;
+          memberships?: MembershipItem[];
+          family?: {
             id: string;
             name: string;
             inviteCode?: string | null;
@@ -104,10 +108,11 @@ export default function FamilyTab() {
           };
         }>(`/api/families/${familyId}`, persona.id),
       ]);
-      setMembers(membersRes.members);
-      setFamilyName(familyRes.family.name);
-      setInviteCode(familyRes.family.inviteCode ?? null);
-      setMemberships(familyRes.family.memberships ?? []);
+      const fam = familyRes.family ?? familyRes;
+      setMembers(membersRes.members ?? []);
+      setFamilyName(fam?.name ?? "Your Family");
+      setInviteCode(fam?.inviteCode ?? null);
+      setMemberships(fam?.memberships ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load members");
     } finally {
