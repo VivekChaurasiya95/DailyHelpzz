@@ -21,9 +21,9 @@ import {
   getCurrentGpsCoords,
   type GpsCoords,
   openDeviceDialer,
-  openRouteToProvider,
   sendDeviceSms,
 } from "@/lib/comms";
+import { geocodeLocationText } from "@dailyhelpz/shared";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic } from "@/components/PremiumUI";
 import OlaMap from "@/components/OlaMap";
@@ -48,25 +48,82 @@ export default function NearbyServicesTab() {
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [phoneDraft, setPhoneDraft] = useState("");
+  const [locationInput, setLocationInput] = useState("");
+  const [geocoding, setGeocoding] = useState(false);
+  const [mapExpanded, setMapExpanded] = useState(false);
+  const [routeTarget, setRouteTarget] = useState<{
+    lat: number;
+    lng: number;
+    name?: string;
+  } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const fetchProvidersForCoords = useCallback(
+    async (targetCoords: GpsCoords) => {
+      const res = await apiFetch<{ providers: NearbyProvider[] }>(
+        `/api/providers/nearby?lat=${targetCoords.lat}&lng=${targetCoords.lng}`,
+        persona.id
+      );
+      setProviders(res.providers);
+    },
+    [persona.id]
+  );
 
   const loadNearby = useCallback(async () => {
     setLoading(true);
     setStatusMsg(null);
+    setRouteTarget(null);
     try {
       const gps = await getCurrentGpsCoords();
       setCoords(gps);
-      const res = await apiFetch<{ providers: NearbyProvider[] }>(
-        `/api/providers/nearby?lat=${gps.lat}&lng=${gps.lng}`,
-        persona.id
-      );
-      setProviders(res.providers);
+      await fetchProvidersForCoords(gps);
     } catch (error) {
-      setStatusMsg(error instanceof Error ? error.message : "Unable to load nearby services. Please retry.");
+      setStatusMsg(
+        error instanceof Error
+          ? error.message
+          : "Unable to load nearby services. Please retry."
+      );
     } finally {
       setLoading(false);
     }
-  }, [persona.id]);
+  }, [fetchProvidersForCoords]);
+
+  const handleSetEnteredLocation = async () => {
+    const query = locationInput.trim();
+    if (query.length < 2) {
+      setStatusMsg("Please enter a locality, address, or city.");
+      return;
+    }
+    safeHaptic();
+    setGeocoding(true);
+    setStatusMsg(null);
+    setRouteTarget(null);
+    try {
+      const found = await geocodeLocationText(
+        query,
+        process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY
+      );
+      if (!found) {
+        setStatusMsg("Could not locate that address. Try adding city or area.");
+        return;
+      }
+      const nextCoords: GpsCoords = {
+        lat: found.lat,
+        lng: found.lng,
+        source: "entered-location",
+        label: found.formattedAddress ?? query,
+      };
+      setCoords(nextCoords);
+      await fetchProvidersForCoords(nextCoords);
+      setStatusMsg(`Marked location: ${found.formattedAddress ?? query}`);
+    } catch (error) {
+      setStatusMsg(
+        error instanceof Error ? error.message : "Failed to mark location."
+      );
+    } finally {
+      setGeocoding(false);
+    }
+  };
 
   useEffect(() => {
     void loadNearby();
@@ -108,21 +165,58 @@ export default function NearbyServicesTab() {
         </TouchableOpacity>
       </View>
 
-      {/* Device location or explicitly labelled demo fallback. */}
+      {/* Device location or entered location */}
       <View style={styles.gpsCard}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <MapPin size={15} color={COLORS.primary} />
-          <Text style={styles.gpsTitle}>
-            GPS: {coords ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : "Locating..."}
+          <Text style={styles.gpsTitle} numberOfLines={1}>
+            {coords?.label
+              ? coords.label
+              : coords
+                ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`
+                : "Locating..."}
           </Text>
         </View>
         <Text style={styles.gpsSub}>
-          Source: {coords?.source ?? "initializing"} ·{" "}
-          {coords?.source === "demo-house-fallback" ? "Using demo home location" : "Device location"}
+          {coords?.source === "entered-location"
+            ? "Entered location"
+            : coords?.source === "demo-house-fallback"
+              ? "Using demo home location"
+              : "Device GPS location"}
+          {coords ? ` · ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : ""}
         </Text>
+        <View style={styles.locationSearchRow}>
+          <TextInput
+            value={locationInput}
+            onChangeText={setLocationInput}
+            placeholder="Enter area, address, or city to mark"
+            placeholderTextColor={COLORS.inkMuted}
+            onSubmitEditing={() => void handleSetEnteredLocation()}
+            style={styles.locationInput}
+          />
+          <TouchableOpacity
+            onPress={() => void handleSetEnteredLocation()}
+            disabled={geocoding}
+            style={styles.markBtn}
+          >
+            <Text style={styles.markBtnText}>
+              {geocoding ? "..." : "Mark"}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <OlaMap places={providers} location={coords} />
+      <OlaMap
+        title="Nearby Services Map"
+        places={providers}
+        location={coords}
+        routeTo={routeTarget}
+        expanded={mapExpanded}
+        onExpandedChange={(next) => {
+          setMapExpanded(next);
+          if (!next) setRouteTarget(null);
+        }}
+      />
 
       {statusMsg && (
         <View style={styles.toast}>
@@ -211,14 +305,19 @@ export default function NearbyServicesTab() {
 
               {p.latitude != null && p.longitude != null && coords && (
                 <TouchableOpacity
-                  onPress={async () => {
+                  onPress={() => {
                     safeHaptic();
-                    await openRouteToProvider(coords, p.latitude!, p.longitude!);
+                    setRouteTarget({
+                      lat: p.latitude!,
+                      lng: p.longitude!,
+                      name: p.name,
+                    });
+                    setMapExpanded(true);
                   }}
                   style={styles.routeBtn}
                 >
                   <Navigation size={14} color="#FFFFFF" />
-                  <Text style={styles.routeText}>Google Maps</Text>
+                  <Text style={styles.routeText}>View Route</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -256,6 +355,34 @@ const styles = StyleSheet.create({
   },
   gpsTitle: { fontSize: 13, fontWeight: "700", color: COLORS.primary },
   gpsSub: { fontSize: 11, color: COLORS.inkSecondary },
+  locationSearchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  locationInput: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  markBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  markBtnText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
   toast: {
     backgroundColor: COLORS.emeraldBg,
     borderRadius: 12,

@@ -1,4 +1,10 @@
-export { createOlaMapHtml, type MapPlace, type OlaMapOptions } from "./ola-map.js";
+export {
+  createOlaMapHtml,
+  geocodeLocationText,
+  type GeocodedLocation,
+  type MapPlace,
+  type OlaMapOptions,
+} from "./ola-map.js";
 
 export class AppError extends Error {
   public readonly statusCode: number;

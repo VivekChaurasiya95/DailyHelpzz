@@ -7,23 +7,170 @@ export interface MapPlace {
 export interface OlaMapOptions {
   apiKey: string;
   places: MapPlace[];
-  location?: { lat: number; lng: number; source?: string } | null;
+  location?: { lat: number; lng: number; source?: string; label?: string } | null;
+  routeTo?: { lat: number; lng: number; name?: string } | null;
+}
+
+export interface GeocodedLocation {
+  lat: number;
+  lng: number;
+  formattedAddress?: string;
+}
+
+function isValidCoord(lat: unknown, lng: unknown): boolean {
+  return (
+    typeof lat === "number" &&
+    Number.isFinite(lat) &&
+    Math.abs(lat) <= 90 &&
+    typeof lng === "number" &&
+    Number.isFinite(lng) &&
+    Math.abs(lng) <= 180
+  );
+}
+
+/**
+ * Resolve a free-text address/city/area into lat/lng coordinates using Ola Maps
+ * Geocoding API first, with OpenStreetMap Nominatim as a no-key fallback.
+ */
+export async function geocodeLocationText(
+  address: string,
+  olaApiKey?: string
+): Promise<GeocodedLocation | null> {
+  const query = address.trim();
+  if (query.length < 2) return null;
+
+  const g = globalThis as unknown as {
+    fetch?: (
+      input: string,
+      init?: { headers?: Record<string, string>; signal?: unknown }
+    ) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+    AbortController?: new () => { signal: unknown; abort: () => void };
+    setTimeout: (fn: () => void, ms: number) => unknown;
+    clearTimeout: (id: unknown) => void;
+  };
+  if (typeof g.fetch !== "function") return null;
+
+  const fetchWithTimeout = async (
+    url: string,
+    headers?: Record<string, string>
+  ) => {
+    const controller = g.AbortController ? new g.AbortController() : undefined;
+    const timer = controller ? g.setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      return await g.fetch!(url, {
+        headers,
+        signal: controller?.signal,
+      });
+    } finally {
+      if (timer !== null) g.clearTimeout(timer);
+    }
+  };
+
+  const key = olaApiKey?.trim();
+  if (key) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://api.olamaps.io/places/v1/geocode?address=${encodeURIComponent(query)}&api_key=${encodeURIComponent(key)}`
+      );
+      if (res.ok) {
+        const json = (await res.json()) as {
+          geocodingResults?: Array<{
+            formatted_address?: string;
+            geometry?: { location?: { lat?: number; lng?: number } };
+          }>;
+        };
+        const first = json.geocodingResults?.[0];
+        const lat = first?.geometry?.location?.lat;
+        const lng = first?.geometry?.location?.lng;
+        if (isValidCoord(lat, lng)) {
+          return {
+            lat: lat as number,
+            lng: lng as number,
+            formattedAddress: first?.formatted_address,
+          };
+        }
+      }
+    } catch {
+      // Fall through to Nominatim fallback
+    }
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+      { "User-Agent": "DailyHelpz/1.0" }
+    );
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{
+        lat?: string;
+        lon?: string;
+        display_name?: string;
+      }>;
+      const first = rows[0];
+      const lat = first?.lat ? Number(first.lat) : NaN;
+      const lng = first?.lon ? Number(first.lon) : NaN;
+      if (isValidCoord(lat, lng)) {
+        return {
+          lat,
+          lng,
+          formattedAddress: first?.display_name,
+        };
+      }
+    }
+  } catch {
+    // Ignore network failure and return null
+  }
+
+  return null;
 }
 
 /** Isolated map document shared by browser iframes and native WebViews. */
-export function createOlaMapHtml({ apiKey, places, location }: OlaMapOptions): string {
-  const valid = (lat: unknown, lng: unknown): boolean =>
-    typeof lat === "number" && Number.isFinite(lat) && Math.abs(lat) <= 90 &&
-    typeof lng === "number" && Number.isFinite(lng) && Math.abs(lng) <= 180;
-  const markers = places.filter(p => valid(p.latitude, p.longitude)).map(p => ({
-    name: p.name, lat: p.latitude, lng: p.longitude, color: "#1b6b52",
-  }));
-  if (location && valid(location.lat, location.lng)) {
-    markers.push({ name: location.source === "demo-house-fallback" ? "Demo home (GPS unavailable)" : "Your location",
-      lat: location.lat, lng: location.lng, color: "#2563eb" });
+export function createOlaMapHtml({
+  apiKey,
+  places,
+  location,
+  routeTo,
+}: OlaMapOptions): string {
+  const markers = places
+    .filter((p) => isValidCoord(p.latitude, p.longitude))
+    .map((p) => ({
+      name: p.name,
+      lat: p.latitude as number,
+      lng: p.longitude as number,
+      color: "#1b6b52",
+    }));
+
+  if (location && isValidCoord(location.lat, location.lng)) {
+    const userLabel =
+      location.label?.trim() ||
+      (location.source === "demo-house-fallback"
+        ? "Demo home (GPS unavailable)"
+        : "Your location");
+    markers.push({
+      name: userLabel,
+      lat: location.lat,
+      lng: location.lng,
+      color: "#2563eb",
+    });
   }
+
+  const routeLine =
+    location &&
+    routeTo &&
+    isValidCoord(location.lat, location.lng) &&
+    isValidCoord(routeTo.lat, routeTo.lng)
+      ? [
+          [location.lng, location.lat],
+          [routeTo.lng, routeTo.lat],
+        ]
+      : null;
+
   // Escape HTML delimiters even inside JSON so provider names cannot close the script.
-  const data = JSON.stringify({ apiKey, markers }).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
+  const data = JSON.stringify({ apiKey, markers, routeLine })
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>html,body,#map{margin:0;width:100%;height:100%;font-family:system-ui,sans-serif}#status{position:absolute;z-index:2;top:12px;left:12px;right:12px;padding:12px;border-radius:10px;background:white;color:#1c2421;font-size:13px}#retry{margin-left:8px}a{color:#1b6b52}</style></head>
@@ -46,7 +193,14 @@ attributionControl:false,
 transformRequest:(url)=>{const target=new URL(url);if(target.protocol==='https:' && target.hostname==='api.olamaps.io'){target.searchParams.set('api_key',data.apiKey);}return {url:target.toString()};}});
 map.addControl(new maplibregl.NavigationControl(),'top-right');
 map.addControl(new maplibregl.AttributionControl({compact:false,customAttribution:'<a href="https://maps.olakrutrim.com/" target="_blank" rel="noopener noreferrer">Ola Maps</a> | <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>'}));
-map.on('load',()=>{clearTimeout(timer);status.hidden=true;});
+map.on('load',()=>{
+  clearTimeout(timer);
+  status.hidden=true;
+  if(data.routeLine){
+    map.addSource('route-line',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:data.routeLine}}});
+    map.addLayer({id:'route-line-layer',type:'line',source:'route-line',paint:{'line-color':'#2563eb','line-width':3.5,'line-dasharray':[2,1.5]}});
+  }
+});
 map.on('error',()=>{clearTimeout(timer);fail();});
 const bounds=new maplibregl.LngLatBounds();
 data.markers.forEach(p=>{new maplibregl.Marker({color:p.color}).setLngLat([p.lng,p.lat]).setPopup(new maplibregl.Popup({offset:25}).setText(p.name)).addTo(map);bounds.extend([p.lng,p.lat]);});

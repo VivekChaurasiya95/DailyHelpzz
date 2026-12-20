@@ -5,7 +5,12 @@ import * as SMS from "expo-sms";
 export interface GpsCoords {
   lat: number;
   lng: number;
-  source: "device-gps" | "browser-geolocation" | "demo-house-fallback";
+  source:
+    | "device-gps"
+    | "browser-geolocation"
+    | "entered-location"
+    | "demo-house-fallback";
+  label?: string;
 }
 
 export const DEMO_HOUSE_COORDS: GpsCoords = {

@@ -11,7 +11,7 @@ import {
   UpdateProviderContactSchema,
   UserSignupInputSchema,
 } from "@dailyhelpz/contracts";
-import { AppError } from "@dailyhelpz/shared";
+import { AppError, geocodeLocationText } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 import { signSessionToken } from "../../lib/crypto.js";
 import {
@@ -378,12 +378,24 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       availabilityLabel: `${body.operatingHours ?? "8:00 AM - 8:00 PM"} · SMS + Call`,
     };
 
+    const olaApiKey =
+      process.env.OLA_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
+    const addressQuery = [body.addressLabel, body.serviceArea]
+      .filter(Boolean)
+      .join(", ");
+    const geocoded = await geocodeLocationText(addressQuery, olaApiKey);
+
     if (existing) {
       // Allow claiming/updating one of the 4 seeded demo providers during live demos
       if (existing.id.startsWith("prov_")) {
         const updated = await prisma.provider.update({
           where: { id: existing.id },
-          data: profileData,
+          data: {
+            ...profileData,
+            ...(geocoded
+              ? { latitude: geocoded.lat, longitude: geocoded.lng }
+              : {}),
+          },
         });
         return reply.status(200).send({
           role: "SERVICE_PROVIDER",
@@ -401,8 +413,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const provider = await prisma.provider.create({
       data: {
         ...profileData,
-        latitude: 28.6145,
-        longitude: 77.21,
+        latitude: geocoded?.lat ?? 28.6145,
+        longitude: geocoded?.lng ?? 77.21,
       },
     });
 
@@ -475,12 +487,33 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const providerId = await resolveActorProviderId(req);
     const body = UpdateProviderContactSchema.parse(req.body);
 
+    let geocoded: { lat: number; lng: number } | null = null;
+    if (body.addressLabel || body.serviceArea) {
+      const current = await prisma.provider.findUnique({
+        where: { id: providerId },
+        select: { addressLabel: true, serviceArea: true },
+      });
+      const addressQuery = [
+        body.addressLabel ?? current?.addressLabel,
+        body.serviceArea ?? current?.serviceArea,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const olaApiKey =
+        process.env.OLA_MAPS_API_KEY ??
+        process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
+      geocoded = await geocodeLocationText(addressQuery, olaApiKey);
+    }
+
     const updated = await prisma.provider.update({
       where: { id: providerId },
       data: {
         phoneLabel: body.phoneLabel,
         ...(body.addressLabel ? { addressLabel: body.addressLabel } : {}),
         ...(body.serviceArea !== undefined ? { serviceArea: body.serviceArea } : {}),
+        ...(geocoded
+          ? { latitude: geocoded.lat, longitude: geocoded.lng }
+          : {}),
         ...(body.operatingHours !== undefined
           ? {
               operatingHours: body.operatingHours,

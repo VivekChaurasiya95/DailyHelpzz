@@ -28,8 +28,8 @@ import {
 import { apiFetch, usePersona } from "@/lib/api";
 import {
   getCurrentGpsCoords,
+  type GpsCoords,
   openDeviceDialer,
-  openRouteToProvider,
   sendDeviceSms,
 } from "@/lib/comms";
 import { CARD_SHADOW, COLORS } from "@/theme";
@@ -142,6 +142,12 @@ export default function RequestDetailScreen() {
     useState(false);
   const [clarificationNote, setClarificationNote] = useState("");
   const [commentBody, setCommentBody] = useState("");
+  const [routeOrigin, setRouteOrigin] = useState<GpsCoords | null>(null);
+  const [routeModalProvider, setRouteModalProvider] = useState<{
+    name: string;
+    latitude: number;
+    longitude: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -906,11 +912,12 @@ export default function RequestDetailScreen() {
                           onPress={async () => {
                             safeHaptic();
                             const origin = await getCurrentGpsCoords();
-                            await openRouteToProvider(
-                              origin,
-                              t.selectedProvider!.latitude!,
-                              t.selectedProvider!.longitude!
-                            );
+                            setRouteOrigin(origin);
+                            setRouteModalProvider({
+                              name: t.selectedProvider!.name,
+                              latitude: t.selectedProvider!.latitude!,
+                              longitude: t.selectedProvider!.longitude!,
+                            });
                           }}
                           style={styles.secondaryBtn}
                         >
@@ -1048,6 +1055,24 @@ export default function RequestDetailScreen() {
           </View>
         ))}
       </View>
+
+      {routeModalProvider && (
+        <OlaMap
+          modalOnly
+          expanded
+          title={`Route to ${routeModalProvider.name}`}
+          places={[routeModalProvider]}
+          location={routeOrigin}
+          routeTo={{
+            lat: routeModalProvider.latitude,
+            lng: routeModalProvider.longitude,
+            name: routeModalProvider.name,
+          }}
+          onExpandedChange={(open) => {
+            if (!open) setRouteModalProvider(null);
+          }}
+        />
+      )}
     </ScrollView>
   );
 }
