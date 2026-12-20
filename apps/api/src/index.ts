@@ -32,25 +32,54 @@ await app.register(cors, {
 });
 
 app.setErrorHandler((error, _req, reply) => {
-  if (error instanceof AppError) {
-    return reply.status(error.statusCode).send({
+  const errObj = error as {
+    name?: string;
+    code?: string;
+    statusCode?: number;
+    message?: string;
+    details?: unknown;
+    issues?: Array<{ path?: Array<string | number>; message?: string }>;
+    flatten?: () => unknown;
+  };
+
+  if (error instanceof AppError || errObj?.name === "AppError") {
+    return reply.status(errObj.statusCode ?? 400).send({
       error: {
-        code: error.code,
-        message: error.message,
-        details: error.details,
+        code: errObj.code ?? "APP_ERROR",
+        message: errObj.message ?? "Request failed.",
+        details: errObj.details,
       },
     });
   }
 
-  if (error instanceof ZodError) {
-    const firstIssue = error.issues[0];
+  if (error instanceof ZodError || errObj?.name === "ZodError") {
+    const firstIssue = errObj.issues?.[0];
     const field = firstIssue?.path?.join(".") || "input";
     const detail = firstIssue?.message ?? "Request validation failed.";
     return reply.status(400).send({
       error: {
         code: "VALIDATION_ERROR",
         message: `${field}: ${detail}`,
-        details: error.flatten(),
+        details: errObj.flatten?.(),
+      },
+    });
+  }
+
+  if (errObj?.code === "P2002") {
+    return reply.status(409).send({
+      error: {
+        code: "CONFLICT",
+        message: "A record with this value already exists.",
+      },
+    });
+  }
+
+  if (errObj?.code === "P2021" || errObj?.code === "P2022") {
+    app.log.error(error, "Database schema is out of sync with Prisma schema");
+    return reply.status(503).send({
+      error: {
+        code: "DATABASE_SCHEMA_ERROR",
+        message: "Database schema is not initialized. Run prisma db push.",
       },
     });
   }
