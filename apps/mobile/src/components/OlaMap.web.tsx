@@ -42,7 +42,13 @@ export default function OlaMap({
             title="Ola Maps — provider locations"
             srcDoc={html}
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-            style={{ height: "100%", width: "100%", border: 0 }}
+            style={{
+              position: "absolute",
+              inset: 0,
+              height: "100%",
+              width: "100%",
+              border: 0,
+            }}
           />
           <button
             type="button"
@@ -86,51 +92,70 @@ export default function OlaMap({
           aria-label={title}
           style={{
             position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "#f8faf9",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <div
-            style={{
+              inset: 0,
+              width: "100vw",
+              height: "100dvh",
+              zIndex: 9999,
+              background: "#f8faf9",
               display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "12px 16px",
-              background: "#ffffff",
-              borderBottom: "1px solid #e2e8f0",
+              flexDirection: "column",
+              alignItems: "stretch",
             }}
           >
-            <strong style={{ fontSize: 16, color: "#1c2421" }}>
-              {mapOptions.routeTo?.name
-                ? `Route to ${mapOptions.routeTo.name}`
-                : title}
-            </strong>
-            <button
-              type="button"
-              onClick={() => setExpanded(false)}
+            <div
               style={{
-                padding: "6px 12px",
-                borderRadius: 999,
-                border: "1px solid #cbd5e1",
-                background: "#f1f5f9",
-                color: "#1c2421",
-                fontWeight: 600,
-                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "12px 16px",
+                background: "#ffffff",
+                borderBottom: "1px solid #e2e8f0",
+                flexShrink: 0,
               }}
             >
-              Close
-            </button>
+              <strong style={{ fontSize: 16, color: "#1c2421" }}>
+                {mapOptions.routeTo?.name
+                  ? `Route to ${mapOptions.routeTo.name}`
+                  : title}
+              </strong>
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 999,
+                  border: "1px solid #cbd5e1",
+                  background: "#f1f5f9",
+                  color: "#1c2421",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Close
+              </button>
+            </div>
+            <div
+              style={{
+                position: "relative",
+                flex: 1,
+                width: "100%",
+                minHeight: 0,
+              }}
+            >
+              <iframe
+                title={`${title} — enlarged`}
+                srcDoc={html}
+                sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  border: 0,
+                }}
+              />
+            </div>
           </div>
-          <iframe
-            title={`${title} — enlarged`}
-            srcDoc={html}
-            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-            style={{ flex: 1, width: "100%", border: 0 }}
-          />
-        </div>
       )}
     </>
   );

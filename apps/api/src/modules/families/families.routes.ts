@@ -11,7 +11,7 @@ import {
   hasActiveNotesConsent,
   sanitizeCareContext,
 } from "../consent/consent.service.js";
-import { AppError } from "@dailyhelpz/shared";
+import { AppError, geocodeLocationText } from "@dailyhelpz/shared";
 import { decryptField } from "../../lib/crypto.js";
 
 const FamilyParamsSchema = z.object({
@@ -236,11 +236,22 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
     const actorUserId = await resolveActorUserId(req);
     await assertFamilyMember(familyId, actorUserId);
 
+    let geocoded: { lat: number; lng: number } | null = null;
+    if (body.addressLabel) {
+      const olaApiKey =
+        process.env.OLA_MAPS_API_KEY ??
+        process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
+      geocoded = await geocodeLocationText(body.addressLabel, olaApiKey);
+    }
+
     const provider = await prisma.provider.update({
       where: { id: providerId },
       data: {
         phoneLabel: body.phoneLabel,
         ...(body.addressLabel ? { addressLabel: body.addressLabel } : {}),
+        ...(geocoded
+          ? { latitude: geocoded.lat, longitude: geocoded.lng }
+          : {}),
       },
     });
     return { provider };

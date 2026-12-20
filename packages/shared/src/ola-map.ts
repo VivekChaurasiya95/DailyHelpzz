@@ -79,14 +79,30 @@ export async function geocodeLocationText(
             geometry?: { location?: { lat?: number; lng?: number } };
           }>;
         };
-        const first = json.geocodingResults?.[0];
-        const lat = first?.geometry?.location?.lat;
-        const lng = first?.geometry?.location?.lng;
-        if (isValidCoord(lat, lng)) {
+        const results = json.geocodingResults ?? [];
+        const tokens = query
+          .toLowerCase()
+          .split(/[\s,]+/)
+          .filter((t) => t.length >= 3);
+        const scored = results
+          .filter((r) =>
+            isValidCoord(r.geometry?.location?.lat, r.geometry?.location?.lng)
+          )
+          .map((r) => {
+            const addr = (r.formatted_address ?? "").toLowerCase();
+            const hits = tokens.filter((t) => addr.includes(t)).length;
+            return { r, hits };
+          })
+          .sort((a, b) => b.hits - a.hits);
+
+        const best = scored[0]?.r;
+        const lat = best?.geometry?.location?.lat;
+        const lng = best?.geometry?.location?.lng;
+        if (isValidCoord(lat, lng) && (tokens.length <= 1 || (scored[0]?.hits ?? 0) > 0)) {
           return {
             lat: lat as number,
             lng: lng as number,
-            formattedAddress: first?.formatted_address,
+            formattedAddress: best?.formatted_address,
           };
         }
       }
@@ -96,9 +112,10 @@ export async function geocodeLocationText(
   }
 
   try {
+    const isNode = typeof (globalThis as { window?: unknown }).window === "undefined";
     const res = await fetchWithTimeout(
       `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
-      { "User-Agent": "DailyHelpz/1.0" }
+      isNode ? { "User-Agent": "DailyHelpz/1.0" } : undefined
     );
     if (res.ok) {
       const rows = (await res.json()) as Array<{
@@ -173,7 +190,7 @@ export function createOlaMapHtml({
 
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<style>html,body,#map{margin:0;width:100%;height:100%;font-family:system-ui,sans-serif}#status{position:absolute;z-index:2;top:12px;left:12px;right:12px;padding:12px;border-radius:10px;background:white;color:#1c2421;font-size:13px}#retry{margin-left:8px}a{color:#1b6b52}</style></head>
+<style>html,body,#map{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif}#status{position:absolute;z-index:2;top:12px;left:12px;right:12px;padding:12px;border-radius:10px;background:white;color:#1c2421;font-size:13px}#retry{margin-left:8px}a{color:#1b6b52}</style></head>
 <body><div id="map" aria-label="Ola Maps provider locations"></div><div id="status" role="status"><span id="message">Loading Ola Maps…</span><button id="retry" hidden>Retry</button></div>
 <script>
 const data=${data};
@@ -193,14 +210,17 @@ attributionControl:false,
 transformRequest:(url)=>{try{const target=new URL(url);if(target.protocol==='https:' && (target.hostname==='api.olamaps.io' || target.hostname.endsWith('.olamaps.io'))){target.searchParams.set('api_key',data.apiKey);}return {url:target.toString()};}catch{return {url};}}});
 map.addControl(new maplibregl.NavigationControl(),'top-right');
 map.addControl(new maplibregl.AttributionControl({compact:false,customAttribution:'<a href="https://maps.olakrutrim.com/" target="_blank" rel="noopener noreferrer">Ola Maps</a> | <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>'}));
+map.on('styleimagemissing',(e)=>{if(e && e.id && !map.hasImage(e.id)){map.addImage(e.id,{width:1,height:1,data:new Uint8Array(4)});}});
 map.on('load',()=>{
   clearTimeout(timer);
   status.hidden=true;
+  map.resize();
   if(data.routeLine){
     map.addSource('route-line',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:data.routeLine}}});
     map.addLayer({id:'route-line-layer',type:'line',source:'route-line',paint:{'line-color':'#2563eb','line-width':3.5,'line-dasharray':[2,1.5]}});
   }
 });
+window.addEventListener('resize',()=>map.resize());
 map.on('error',(ev)=>{if(!map.isStyleLoaded() && ev && ev.error){clearTimeout(timer);fail();}});
 const bounds=new maplibregl.LngLatBounds();
 data.markers.forEach(p=>{new maplibregl.Marker({color:p.color}).setLngLat([p.lng,p.lat]).setPopup(new maplibregl.Popup({offset:25}).setText(p.name)).addTo(map);bounds.extend([p.lng,p.lat]);});

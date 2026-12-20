@@ -112,6 +112,7 @@ export default function OlaMap({
 
 const styles = StyleSheet.create({
   card: {
+    width: "100%",
     height: 300,
     borderRadius: 16,
     overflow: "hidden",
@@ -120,6 +121,8 @@ const styles = StyleSheet.create({
   },
   webview: {
     flex: 1,
+    width: "100%",
+    height: "100%",
   },
   tapOverlay: {
     position: "absolute",

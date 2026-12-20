@@ -64,7 +64,30 @@ export default function NearbyServicesTab() {
         `/api/providers/nearby?lat=${targetCoords.lat}&lng=${targetCoords.lng}`,
         persona.id
       );
-      setProviders(res.providers);
+      const olaKey = process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
+      const resolvedProviders = await Promise.all(
+        res.providers.map(async (p) => {
+          const isLegacyDelhiDefault =
+            (p.latitude === 28.6145 && p.longitude === 77.21) ||
+            (p.latitude === 28.6139 && p.longitude === 77.209);
+          const looksLikeDelhi = /delhi|aiims|connaught/i.test(
+            p.addressLabel ?? ""
+          );
+          if (
+            p.addressLabel &&
+            (p.latitude == null ||
+              p.longitude == null ||
+              (isLegacyDelhiDefault && !looksLikeDelhi))
+          ) {
+            const geo = await geocodeLocationText(p.addressLabel, olaKey);
+            if (geo) {
+              return { ...p, latitude: geo.lat, longitude: geo.lng };
+            }
+          }
+          return p;
+        })
+      );
+      setProviders(resolvedProviders);
     },
     [persona.id]
   );
