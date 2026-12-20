@@ -133,9 +133,7 @@ export default function RequestDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedProviderId, setSelectedProviderId] = useState(
-    "prov_greenwood_clinic"
-  );
+  const [selectedProviderId, setSelectedProviderId] = useState("");
   const [preferredTimeWindow, setPreferredTimeWindow] = useState(
     "Tomorrow, 9:30 AM - 11:00 AM"
   );
