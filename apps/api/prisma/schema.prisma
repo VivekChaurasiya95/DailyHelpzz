@@ -114,9 +114,10 @@ model User {
 }
 
 model Family {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  name       String
+  inviteCode String?  @unique
+  createdAt  DateTime @default(now())
 
   memberships    FamilyMembership[]
   profiles       MemberProfile[]
@@ -242,6 +243,11 @@ model CoordinationTask {
   preferredTimeWindow String?
   needsTransport      Boolean    @default(false)
   externalReference   String?
+  providerStatus      String     @default("NOT_SENT")
+  initialTemplate     String?
+  rejectedProviderIds Json       @default("[]")
+  providerDistanceKm  Float?
+  providerRespondedAt DateTime?
   smsSentAt           DateTime?
   smsConfirmedAt      DateTime?
   callInitiatedAt     DateTime?

@@ -44,6 +44,13 @@ export interface ProviderSession {
   name: string;
   serviceTag: string;
   phoneLabel: string;
+  token?: string | null;
+}
+
+let activeAuthToken: string | null = null;
+
+export function getActiveAuthToken(): string | null {
+  return activeAuthToken;
 }
 
 const GUEST_USER: AuthUser = {
@@ -59,6 +66,8 @@ interface StoredSession {
   currentUser: AuthUser | null;
   familyId: string | null;
   providerSession: ProviderSession | null;
+  authToken?: string | null;
+  providerToken?: string | null;
 }
 
 function readStoredSession(): StoredSession {
@@ -72,7 +81,13 @@ function readStoredSession(): StoredSession {
   } catch {
     // Ignore storage errors
   }
-  return { currentUser: null, familyId: null, providerSession: null };
+  return {
+    currentUser: null,
+    familyId: null,
+    providerSession: null,
+    authToken: null,
+    providerToken: null,
+  };
 }
 
 function writeStoredSession(session: StoredSession): void {
@@ -89,10 +104,12 @@ interface PersonaContextValue {
   persona: AuthUser;
   isAuthenticated: boolean;
   familyId: string | null;
+  authToken: string | null;
+  providerToken: string | null;
   providerSession: ProviderSession | null;
   setFamilyId: (id: string | null) => void;
-  loginAsUser: (user: AuthUser, familyId?: string | null) => void;
-  loginAsProvider: (provider: ProviderSession) => void;
+  loginAsUser: (user: AuthUser, familyId?: string | null, token?: string | null) => void;
+  loginAsProvider: (provider: ProviderSession, token?: string | null) => void;
   clearCustomAuth: () => void;
 }
 
@@ -100,6 +117,8 @@ const PersonaContext = createContext<PersonaContextValue>({
   persona: GUEST_USER,
   isAuthenticated: false,
   familyId: null,
+  authToken: null,
+  providerToken: null,
   providerSession: null,
   setFamilyId: () => {},
   loginAsUser: () => {},
@@ -116,10 +135,28 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
   );
   const [providerSession, setProviderSession] =
     useState<ProviderSession | null>(() => readStoredSession().providerSession);
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    const stored = readStoredSession().authToken ?? null;
+    if (stored) activeAuthToken = stored;
+    return stored;
+  });
+  const [providerToken, setProviderToken] = useState<string | null>(
+    () => readStoredSession().providerToken ?? null
+  );
 
   useEffect(() => {
-    writeStoredSession({ currentUser, familyId, providerSession });
-  }, [currentUser, familyId, providerSession]);
+    activeAuthToken = authToken;
+  }, [authToken]);
+
+  useEffect(() => {
+    writeStoredSession({
+      currentUser,
+      familyId,
+      providerSession,
+      authToken,
+      providerToken,
+    });
+  }, [currentUser, familyId, providerSession, authToken, providerToken]);
 
   const persona = currentUser ?? GUEST_USER;
   const isAuthenticated = Boolean(currentUser?.id || providerSession?.id);
@@ -128,22 +165,40 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     setFamilyIdState(id);
   };
 
-  const loginAsUser = (user: AuthUser, newFamilyId?: string | null) => {
+  const loginAsUser = (
+    user: AuthUser,
+    newFamilyId?: string | null,
+    token?: string | null
+  ) => {
     setProviderSession(null);
+    setProviderToken(null);
     setCurrentUser(user);
     setFamilyIdState(newFamilyId ?? null);
+    const nextToken = token ?? null;
+    activeAuthToken = nextToken;
+    setAuthToken(nextToken);
   };
 
-  const loginAsProvider = (provider: ProviderSession) => {
+  const loginAsProvider = (
+    provider: ProviderSession,
+    token?: string | null
+  ) => {
     setCurrentUser(null);
     setFamilyIdState(null);
-    setProviderSession(provider);
+    activeAuthToken = null;
+    setAuthToken(null);
+    const resolvedToken = token ?? provider.token ?? null;
+    setProviderToken(resolvedToken);
+    setProviderSession({ ...provider, token: resolvedToken });
   };
 
   const clearCustomAuth = () => {
     setCurrentUser(null);
     setProviderSession(null);
     setFamilyIdState(null);
+    activeAuthToken = null;
+    setAuthToken(null);
+    setProviderToken(null);
   };
 
   return (
@@ -152,6 +207,8 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
         persona,
         isAuthenticated,
         familyId,
+        authToken,
+        providerToken,
         providerSession,
         setFamilyId,
         loginAsUser,
@@ -178,6 +235,7 @@ export async function apiFetch<T>(
     headers: {
       "Content-Type": "application/json",
       ...(actorUserId ? { "x-user-id": actorUserId } : {}),
+      ...(activeAuthToken ? { Authorization: `Bearer ${activeAuthToken}` } : {}),
       ...(options?.headers ?? {}),
     },
   });

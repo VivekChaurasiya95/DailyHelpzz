@@ -39,7 +39,7 @@ export default function AuthScreen() {
   // Family user fields
   const [displayName, setDisplayName] = useState("");
   const [familyName, setFamilyName] = useState("");
-  const [relationshipLabel, setRelationshipLabel] = useState("Family Owner");
+  const [inviteCode, setInviteCode] = useState("");
 
   // Service provider fields + relevant placeholders
   const [providerName, setProviderName] = useState("");
@@ -92,8 +92,9 @@ export default function AuthScreen() {
       if (role === "FAMILY_USER") {
         if (mode === "SIGNUP") {
           const res = await apiFetch<{
+            token?: string;
             user: { id: string; displayName: string };
-            family: { id: string; name: string } | null;
+            family: { id: string; name: string; inviteCode?: string } | null;
             profileId: string | null;
           }>("/api/auth/user/signup", "", {
             method: "POST",
@@ -102,9 +103,24 @@ export default function AuthScreen() {
               email: email.trim(),
               password,
               ...(familyName.trim() ? { familyName: familyName.trim() } : {}),
-              relationshipLabel: relationshipLabel.trim() || "Family Owner",
             }),
           });
+
+          let activeFamily = res.family;
+          let roleDesc = res.family ? `${res.family.name} · Owner` : "Family Owner";
+
+          if (inviteCode.trim() && res.token) {
+            const joined = await apiFetch<{
+              family: { id: string; name: string };
+              membership: { role: string };
+            }>("/api/families/join", res.user.id, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${res.token}` },
+              body: JSON.stringify({ inviteCode: inviteCode.trim().toUpperCase() }),
+            });
+            activeFamily = joined.family;
+            roleDesc = `${joined.family.name} · ${joined.membership.role}`;
+          }
 
           const initials = res.user.displayName
             .split(" ")
@@ -118,17 +134,19 @@ export default function AuthScreen() {
               id: res.user.id,
               name: res.user.displayName,
               shortName: res.user.displayName.split(" ")[0],
-              roleLabel: res.family ? `${res.family.name} · Owner` : "Family Member",
+              roleLabel: roleDesc,
               profileId: res.profileId ?? "prof_meera",
               initials: initials || "FM",
             },
-            res.family?.id ?? null
+            activeFamily?.id ?? null,
+            res.token ?? null
           );
           router.replace("/");
           return;
         }
 
         const res = await apiFetch<{
+          token?: string;
           user: { id: string; displayName: string };
           family: { id: string; name: string } | null;
           profileId: string | null;
@@ -153,7 +171,8 @@ export default function AuthScreen() {
             profileId: res.profileId ?? "prof_meera",
             initials: initials || "FM",
           },
-          res.family?.id ?? null
+          res.family?.id ?? null,
+          res.token ?? null
         );
         router.replace("/");
         return;
@@ -163,6 +182,7 @@ export default function AuthScreen() {
       if (mode === "SIGNUP") {
         const svc = SERVICE_OPTIONS[selectedServiceIdx];
         const res = await apiFetch<{
+          token?: string;
           provider: {
             id: string;
             name: string;
@@ -186,12 +206,13 @@ export default function AuthScreen() {
           }),
         });
 
-        loginAsProvider(res.provider);
+        loginAsProvider(res.provider, res.token ?? null);
         router.replace("/provider-portal" as never);
         return;
       }
 
       const res = await apiFetch<{
+        token?: string;
         provider: {
           id: string;
           name: string;
@@ -203,7 +224,7 @@ export default function AuthScreen() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      loginAsProvider(res.provider);
+      loginAsProvider(res.provider, res.token ?? null);
       router.replace("/provider-portal" as never);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
@@ -306,19 +327,20 @@ export default function AuthScreen() {
               style={styles.input}
             />
 
-            <Text style={styles.label}>Create a Family Name</Text>
+            <Text style={styles.label}>Family Name (auto-assigns you as Owner)</Text>
             <TextInput
               value={familyName}
               onChangeText={setFamilyName}
-              placeholder="e.g., Verma Family"
+              placeholder="e.g., Verma Family (optional)"
               style={styles.input}
             />
 
-            <Text style={styles.label}>Relationship Role</Text>
+            <Text style={styles.label}>Join via Family Invite Code (Optional)</Text>
             <TextInput
-              value={relationshipLabel}
-              onChangeText={setRelationshipLabel}
-              placeholder="e.g., Family Owner / Parent / Sibling"
+              value={inviteCode}
+              onChangeText={setInviteCode}
+              placeholder="e.g., DHZ-482910 (leave blank to create new)"
+              autoCapitalize="characters"
               style={styles.input}
             />
           </>

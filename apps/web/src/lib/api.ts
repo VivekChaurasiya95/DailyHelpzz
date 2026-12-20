@@ -15,6 +15,13 @@ export interface ProviderSession {
   name: string;
   serviceTag: string;
   phoneLabel: string;
+  token?: string | null;
+}
+
+let activeWebAuthToken: string | null = null;
+
+export function setWebAuthToken(token: string | null) {
+  activeWebAuthToken = token;
 }
 
 export const DEMO_PERSONAS: DemoPersona[] = [
@@ -50,6 +57,9 @@ export async function apiFetch<T>(
     headers: {
       "Content-Type": "application/json",
       "x-demo-user-id": actorUserId,
+      ...(activeWebAuthToken
+        ? { Authorization: `Bearer ${activeWebAuthToken}` }
+        : {}),
       ...(options?.headers ?? {}),
     },
     cache: "no-store",

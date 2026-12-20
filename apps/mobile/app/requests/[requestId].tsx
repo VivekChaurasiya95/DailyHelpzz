@@ -2,6 +2,7 @@ import OlaMap from "@/components/OlaMap";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   Share,
   StyleSheet,
@@ -78,6 +79,9 @@ interface RequestDetail {
       smsSentAt: string | null;
       smsConfirmedAt: string | null;
       callInitiatedAt: string | null;
+      providerStatus?: string | null;
+      initialTemplate?: string | null;
+      providerDistanceKm?: number | null;
       assignedToUser: { displayName: string } | null;
       selectedProvider: {
         id: string;
@@ -108,6 +112,12 @@ interface RequestDetail {
     category?: string;
     addressLabel: string;
     availabilityLabel: string;
+    phoneLabel?: string | null;
+    serviceArea?: string | null;
+    operatingHours?: string | null;
+    hourlyRateLabel?: string | null;
+    bio?: string | null;
+    distanceKm?: number | null;
     latitude?: number | null;
     longitude?: number | null;
   }>;
@@ -119,6 +129,7 @@ export default function RequestDetailScreen() {
   const { persona } = usePersona();
   const [data, setData] = useState<RequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchingProviders, setSearchingProviders] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -168,6 +179,31 @@ export default function RequestDetailScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleSearchNearbyProviders = async () => {
+    if (!persona.id) return;
+    safeHaptic();
+    setSearchingProviders(true);
+    setError(null);
+    try {
+      const gps = await getCurrentGpsCoords();
+      const res = await apiFetch<RequestDetail>(
+        `/api/assistance-requests/${requestId}?lat=${gps.lat}&lng=${gps.lng}`,
+        persona.id
+      );
+      setData(res);
+      const best =
+        res.providers.find((p) => p.category === res.request.category) ??
+        res.providers[0];
+      if (best) setSelectedProviderId(best.id);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not search nearby providers"
+      );
+    } finally {
+      setSearchingProviders(false);
+    }
+  };
 
   const runAction = async (fn: () => Promise<unknown>) => {
     safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
@@ -494,12 +530,30 @@ export default function RequestDetailScreen() {
               {showProviders && (
                 <View style={{ gap: 8 }}>
                   <View style={styles.rowBetween}>
-                    <Text style={styles.label}>Select clinic / partner</Text>
-                    <View style={styles.demoTag}>
-                      <Text style={styles.demoTagText}>Demo data</Text>
-                    </View>
+                    <Text style={styles.label}>
+                      Nearby Best-Match Providers
+                    </Text>
+                    <TouchableOpacity
+                      disabled={searchingProviders}
+                      onPress={handleSearchNearbyProviders}
+                      style={styles.searchPillBtn}
+                    >
+                      <Text style={styles.searchPillText}>
+                        {searchingProviders ? "Searching..." : "Find Closest"}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                  {providers.map((p) => {
+
+                  {searchingProviders && (
+                    <View style={styles.searchingBanner}>
+                      <ActivityIndicator size="small" color={COLORS.primary} />
+                      <Text style={styles.searchingText}>
+                        Searching &amp; ranking closest verified providers near you...
+                      </Text>
+                    </View>
+                  )}
+
+                  {providers.map((p, idx) => {
                     const active = selectedProviderId === p.id;
                     return (
                       <TouchableOpacity
@@ -513,11 +567,41 @@ export default function RequestDetailScreen() {
                           active && styles.providerCardActive,
                         ]}
                       >
-                        <Text style={styles.providerName}>{p.name}</Text>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.providerName}>{p.name}</Text>
+                          <View style={styles.matchBadge}>
+                            <Text style={styles.matchBadgeText}>
+                              {p.distanceKm != null
+                                ? `${p.distanceKm} km`
+                                : idx === 0
+                                ? "Best Match"
+                                : "Nearby"}
+                            </Text>
+                          </View>
+                        </View>
                         <Text style={styles.providerSub}>{p.addressLabel}</Text>
-                        <Text style={styles.providerAvail}>
-                          {p.availabilityLabel}
-                        </Text>
+                        {p.phoneLabel ? (
+                          <Text style={styles.providerTrustMeta}>
+                            Contact: {p.phoneLabel}
+                            {p.operatingHours ? ` · ${p.operatingHours}` : ""}
+                          </Text>
+                        ) : null}
+                        {p.hourlyRateLabel || p.serviceArea ? (
+                          <Text style={styles.providerTrustMeta}>
+                            {[p.hourlyRateLabel, p.serviceArea]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </Text>
+                        ) : null}
+                        {p.bio ? (
+                          <Text style={styles.providerAvail} numberOfLines={2}>
+                            {p.bio}
+                          </Text>
+                        ) : (
+                          <Text style={styles.providerAvail}>
+                            {p.availabilityLabel}
+                          </Text>
+                        )}
                       </TouchableOpacity>
                     );
                   })}
@@ -598,7 +682,11 @@ export default function RequestDetailScreen() {
                       return apiFetch(`/api/plans/${plan.id}/approve`, persona.id, {
                         method: "POST",
                         body: JSON.stringify({
-                          autoMatchNearest: true,
+                          selectedProviderId:
+                            showProviders && selectedProviderId
+                              ? selectedProviderId
+                              : undefined,
+                          autoMatchNearest: !(showProviders && selectedProviderId),
                           latitude: gps.lat,
                           longitude: gps.lng,
                           preferredTimeWindow,
@@ -652,30 +740,57 @@ export default function RequestDetailScreen() {
                 {t.externalReference}
               </Text>
               {t.selectedProvider && (
-                <Text style={styles.meta}>
-                  Provider: {t.selectedProvider.name} · {t.selectedProvider.phoneLabel}
-                </Text>
+                <View style={{ gap: 3 }}>
+                  <Text style={styles.meta}>
+                    Provider: {t.selectedProvider.name} ·{" "}
+                    {t.selectedProvider.phoneLabel}
+                    {t.providerDistanceKm != null
+                      ? ` (${t.providerDistanceKm} km)`
+                      : ""}
+                  </Text>
+                  {t.providerStatus ? (
+                    <Text style={styles.providerStatusMeta}>
+                      Provider response:{" "}
+                      {t.providerStatus === "ACCEPTED"
+                        ? "Accepted & Connected ✓"
+                        : t.providerStatus === "DECLINED"
+                        ? "Declined (Auto-fallback triggered)"
+                        : "Awaiting Provider Acceptance"}
+                    </Text>
+                  ) : null}
+                </View>
               )}
 
-              {/* 404-Style SMS -> Confirm -> Call + Route Tracking */}
+              {/* Multi-Channel Template Dispatch + SMS -> Confirm -> Call + Route Tracking */}
               {t.selectedProvider && t.status !== "COMPLETED" && (
                 <View style={styles.commsBox}>
                   <Text style={styles.label}>
-                    Provider Communication (SMS → Confirm → Call)
+                    Send Initial Template (In-App · SMS · WhatsApp)
                   </Text>
+                  {t.initialTemplate ? (
+                    <Text style={styles.templatePreview} numberOfLines={4}>
+                      {t.initialTemplate}
+                    </Text>
+                  ) : null}
                   <View style={styles.taskActions}>
                     <TouchableOpacity
                       disabled={busy}
                       onPress={() =>
                         runAction(async () => {
+                          const templateMsg =
+                            t.initialTemplate ??
+                            `DailyHelpz Request (${request.requesterProfile.displayName}): ${request.normalizedSummary ?? request.originalMessage}. Window: ${t.preferredTimeWindow ?? "Flexible"}.`;
                           await sendDeviceSms(
                             t.selectedProvider!.phoneLabel,
-                            `DailyHelpz Booking (${request.requesterProfile.displayName}): ${request.normalizedSummary ?? request.originalMessage}. Window: ${t.preferredTimeWindow ?? "Flexible"}. Please reply YES to confirm.`
+                            templateMsg
                           );
                           await apiFetch(
-                            `/api/coordination-tasks/${t.id}/sms-sent`,
+                            `/api/coordination-tasks/${t.id}/dispatch`,
                             persona.id,
-                            { method: "POST", body: "{}" }
+                            {
+                              method: "POST",
+                              body: JSON.stringify({ channel: "SMS" }),
+                            }
                           );
                         })
                       }
@@ -684,9 +799,61 @@ export default function RequestDetailScreen() {
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                         <MessageSquare size={12} color={COLORS.ink} />
                         <Text style={styles.secondaryBtnText}>
-                          {t.smsSentAt ? "Resend SMS" : "1. Send SMS"}
+                          {t.smsSentAt ? "Resend SMS" : "Send SMS"}
                         </Text>
                       </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      disabled={busy}
+                      onPress={() =>
+                        runAction(async () => {
+                          const templateMsg =
+                            t.initialTemplate ??
+                            `DailyHelpz Request (${request.requesterProfile.displayName}): ${request.normalizedSummary ?? request.originalMessage}. Window: ${t.preferredTimeWindow ?? "Flexible"}.`;
+                          const digits = t.selectedProvider!.phoneLabel.replace(
+                            /[^\d]/g,
+                            ""
+                          );
+                          if (digits) {
+                            await Linking.openURL(
+                              `https://wa.me/${digits}?text=${encodeURIComponent(
+                                templateMsg
+                              )}`
+                            );
+                          }
+                          await apiFetch(
+                            `/api/coordination-tasks/${t.id}/dispatch`,
+                            persona.id,
+                            {
+                              method: "POST",
+                              body: JSON.stringify({ channel: "WHATSAPP" }),
+                            }
+                          );
+                        })
+                      }
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>WhatsApp</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      disabled={busy}
+                      onPress={() =>
+                        runAction(() =>
+                          apiFetch(
+                            `/api/coordination-tasks/${t.id}/dispatch`,
+                            persona.id,
+                            {
+                              method: "POST",
+                              body: JSON.stringify({ channel: "IN_APP" }),
+                            }
+                          )
+                        )
+                      }
+                      style={styles.secondaryBtn}
+                    >
+                      <Text style={styles.secondaryBtnText}>In-App Ping</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -706,7 +873,7 @@ export default function RequestDetailScreen() {
                       ]}
                     >
                       <Text style={styles.secondaryBtnText}>
-                        {t.smsConfirmedAt ? "2. SMS Confirmed ✓" : "2. Confirm SMS"}
+                        {t.smsConfirmedAt ? "Confirmed ✓" : "Mark Confirmed"}
                       </Text>
                     </TouchableOpacity>
 
@@ -1049,5 +1216,41 @@ const styles = StyleSheet.create({
   timelineSummary: { fontSize: 13, color: COLORS.ink },
   errorBox: { backgroundColor: COLORS.roseBg, borderRadius: 12, padding: 12 },
   errorText: { fontSize: 12, color: COLORS.roseInk, fontWeight: "600" },
+  searchPillBtn: {
+    backgroundColor: COLORS.surfaceDark,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  searchPillText: { fontSize: 11, fontWeight: "600", color: COLORS.inkOnDark },
+  searchingBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  searchingText: { fontSize: 12, color: COLORS.inkSecondary, flex: 1 },
+  matchBadge: {
+    backgroundColor: COLORS.emeraldBg,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  matchBadgeText: { fontSize: 10, fontWeight: "700", color: COLORS.emeraldInk },
+  providerTrustMeta: { fontSize: 11, color: COLORS.inkSecondary, marginTop: 2 },
+  providerStatusMeta: { fontSize: 11, fontWeight: "700", color: COLORS.primary },
+  templatePreview: {
+    fontSize: 11,
+    color: COLORS.inkSecondary,
+    backgroundColor: COLORS.surface,
+    borderRadius: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
 });
 

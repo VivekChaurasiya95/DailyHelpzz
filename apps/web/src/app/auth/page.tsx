@@ -30,7 +30,7 @@ export default function AuthPage() {
 
   const [displayName, setDisplayName] = useState("");
   const [familyName, setFamilyName] = useState("");
-  const [relationshipLabel, setRelationshipLabel] = useState("Family Owner");
+  const [inviteCode, setInviteCode] = useState("");
 
   const [providerName, setProviderName] = useState("");
   const [phoneLabel, setPhoneLabel] = useState("");
@@ -46,6 +46,7 @@ export default function AuthPage() {
       if (role === "FAMILY_USER") {
         if (mode === "SIGNUP") {
           const res = await apiFetch<{
+            token?: string;
             user: { id: string; displayName: string; email: string };
             family: { id: string; name: string } | null;
             profileId: string | null;
@@ -56,20 +57,35 @@ export default function AuthPage() {
               email: email.trim(),
               password,
               familyName: familyName.trim() || undefined,
-              relationshipLabel: relationshipLabel.trim() || undefined,
             }),
           });
+          let activeFamily = res.family;
+          let roleLabel = res.family ? `${res.family.name} · Owner` : "Family Owner";
+          if (inviteCode.trim() && res.token) {
+            const joined = await apiFetch<{
+              family: { id: string; name: string };
+              membership: { role: string };
+            }>("/api/families/join", res.user.id, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${res.token}` },
+              body: JSON.stringify({ inviteCode: inviteCode.trim().toUpperCase() }),
+            });
+            activeFamily = joined.family;
+            roleLabel = `${joined.family.name} · ${joined.membership.role}`;
+          }
           loginAsUser(
             {
               id: res.user.id,
               name: res.user.displayName,
-              roleLabel: relationshipLabel.trim() || "Family Member",
+              roleLabel,
               profileId: res.profileId ?? "",
             },
-            res.family?.id ?? DEFAULT_FAMILY_ID
+            activeFamily?.id ?? DEFAULT_FAMILY_ID,
+            res.token ?? null
           );
         } else {
           const res = await apiFetch<{
+            token?: string;
             user: { id: string; displayName: string; email: string };
             family: { id: string; name: string } | null;
             profileId: string | null;
@@ -84,7 +100,8 @@ export default function AuthPage() {
               roleLabel: res.family ? `${res.family.name}` : "Family Member",
               profileId: res.profileId ?? "",
             },
-            res.family?.id ?? DEFAULT_FAMILY_ID
+            res.family?.id ?? DEFAULT_FAMILY_ID,
+            res.token ?? null
           );
         }
         router.push("/");
@@ -92,6 +109,7 @@ export default function AuthPage() {
         const svc = SERVICE_OPTIONS[serviceIdx];
         if (mode === "SIGNUP") {
           const res = await apiFetch<{
+            token?: string;
             provider: {
               id: string;
               name: string;
@@ -110,9 +128,10 @@ export default function AuthPage() {
               addressLabel: addressLabel.trim(),
             }),
           });
-          loginAsProvider(res.provider);
+          loginAsProvider(res.provider, res.token ?? null);
         } else {
           const res = await apiFetch<{
+            token?: string;
             provider: {
               id: string;
               name: string;
@@ -123,7 +142,7 @@ export default function AuthPage() {
             method: "POST",
             body: JSON.stringify({ email: email.trim(), password }),
           });
-          loginAsProvider(res.provider);
+          loginAsProvider(res.provider, res.token ?? null);
         }
         router.push("/provider-portal");
       }
@@ -151,8 +170,8 @@ export default function AuthPage() {
             onClick={() => setRole("FAMILY_USER")}
             className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold ${
               role === "FAMILY_USER"
-                ? "bg-[#1b6b52] text-white border-[#1b6b52]"
-                : "bg-[#faf8f5] text-[#55625d] border-[#d6cfc2]"
+                ? "bg-[#1C1B19] text-[#FAF9F6] border-[#1C1B19]"
+                : "bg-[#F5F4F0] text-[#57554F] border-[#D6D4CE]"
             }`}
           >
             <Users className="w-4 h-4" />
@@ -163,8 +182,8 @@ export default function AuthPage() {
             onClick={() => setRole("SERVICE_PROVIDER")}
             className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-semibold ${
               role === "SERVICE_PROVIDER"
-                ? "bg-[#1b6b52] text-white border-[#1b6b52]"
-                : "bg-[#faf8f5] text-[#55625d] border-[#d6cfc2]"
+                ? "bg-[#1C1B19] text-[#FAF9F6] border-[#1C1B19]"
+                : "bg-[#F5F4F0] text-[#57554F] border-[#D6D4CE]"
             }`}
           >
             <Wrench className="w-4 h-4" />
@@ -178,8 +197,8 @@ export default function AuthPage() {
             onClick={() => setMode("LOGIN")}
             className={`pb-2 border-b-2 ${
               mode === "LOGIN"
-                ? "border-[#1b6b52] text-[#1b6b52]"
-                : "border-transparent text-[#55625d]"
+                ? "border-[#1C1B19] text-[#1A1917]"
+                : "border-transparent text-[#57554F]"
             }`}
           >
             Sign in
@@ -189,8 +208,8 @@ export default function AuthPage() {
             onClick={() => setMode("SIGNUP")}
             className={`pb-2 border-b-2 ${
               mode === "SIGNUP"
-                ? "border-[#1b6b52] text-[#1b6b52]"
-                : "border-transparent text-[#55625d]"
+                ? "border-[#1C1B19] text-[#1A1917]"
+                : "border-transparent text-[#57554F]"
             }`}
           >
             Create account
@@ -216,7 +235,7 @@ export default function AuthPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">
-                    New family space name
+                    Family space name (you become Owner)
                   </label>
                   <input
                     type="text"
@@ -228,13 +247,14 @@ export default function AuthPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">
-                    Relationship role
+                    Join via invite code (optional)
                   </label>
                   <input
                     type="text"
-                    value={relationshipLabel}
-                    onChange={(e) => setRelationshipLabel(e.target.value)}
-                    className="w-full rounded-xl border border-[#d6cfc2] bg-[#faf8f5] px-3 py-2 text-sm"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="e.g. DHZ-482910"
+                    className="w-full rounded-xl border border-[#d6cfc2] bg-[#faf8f5] px-3 py-2 text-sm uppercase"
                   />
                 </div>
               </div>
@@ -337,7 +357,7 @@ export default function AuthPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-[#1b6b52] py-2.5 text-sm font-medium text-white hover:bg-[#14533f] disabled:opacity-60"
+            className="w-full rounded-xl bg-[#1C1B19] py-2.5 text-sm font-medium text-[#FAF9F6] hover:bg-[#121110] disabled:opacity-60"
           >
             {busy
               ? "Please wait..."

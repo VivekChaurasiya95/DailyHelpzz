@@ -12,6 +12,7 @@ import {
   sanitizeCareContext,
 } from "../consent/consent.service.js";
 import { AppError } from "@dailyhelpz/shared";
+import { decryptField } from "../../lib/crypto.js";
 
 const FamilyParamsSchema = z.object({
   familyId: z.string().min(1),
@@ -128,6 +129,10 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
     return {
       ...family,
       profiles: sanitizedProfiles,
+      requests: family.requests.map((r) => ({
+        ...r,
+        originalMessage: decryptField(r.originalMessage) ?? r.originalMessage,
+      })),
     };
   });
 

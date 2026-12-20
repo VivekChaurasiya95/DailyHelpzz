@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   ApprovePlanInputSchema,
+  DispatchProviderInputSchema,
   ReassignTaskInputSchema,
   RejectPlanInputSchema,
   SimulateEmergencyInputSchema,
@@ -81,15 +82,24 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       );
     }
 
-    // Find active coordinator in family
-    const coordinatorMembership = await prisma.familyMembership.findFirst({
-      where: {
-        familyId: plan.request.familyId,
-        role: "COORDINATOR",
-        status: "ACTIVE",
-      },
-      include: { user: true },
-    });
+    // Find active coordinator or owner in family
+    const coordinatorMembership =
+      (await prisma.familyMembership.findFirst({
+        where: {
+          familyId: plan.request.familyId,
+          role: "COORDINATOR",
+          status: "ACTIVE",
+        },
+        include: { user: true },
+      })) ??
+      (await prisma.familyMembership.findFirst({
+        where: {
+          familyId: plan.request.familyId,
+          role: "OWNER",
+          status: "ACTIVE",
+        },
+        include: { user: true },
+      }));
 
     // Verify CONTACT_COORDINATION consent before creating coordinator notification task
     // (skip only if the coordinator is submitting for themselves)
@@ -125,10 +135,10 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       `Approved coordination plan for: ${plan.summary}`;
     const idempotencyKey = `approve_${plan.id}`;
 
-    // Auto-match the nearest best service provider for the request category & user location
+    // Auto-match the nearest best service provider only if not explicitly selected
     let resolvedProviderId = body.selectedProviderId ?? null;
     let matchedDistanceKm: number | null = null;
-    if (body.autoMatchNearest || !resolvedProviderId) {
+    if (!resolvedProviderId || (body.autoMatchNearest && !body.selectedProviderId)) {
       const categoryCandidates = await prisma.provider.findMany({
         where: { category: plan.request.category },
       });
@@ -155,7 +165,41 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
           resolvedProviderId = candidates[0].id;
         }
       }
+    } else if (resolvedProviderId && body.latitude != null && body.longitude != null) {
+      const chosen = await prisma.provider.findUnique({
+        where: { id: resolvedProviderId },
+      });
+      if (chosen?.latitude != null && chosen?.longitude != null) {
+        matchedDistanceKm = haversineKm(
+          body.latitude,
+          body.longitude,
+          chosen.latitude,
+          chosen.longitude
+        );
+      }
     }
+
+    let matchedProvider = resolvedProviderId
+      ? await prisma.provider.findUnique({ where: { id: resolvedProviderId } })
+      : null;
+
+    if (!matchedProvider) {
+      resolvedProviderId = null;
+      matchedDistanceKm = null;
+    }
+
+    const externalRef = `DEMO-TASK-${plan.id.slice(-6).toUpperCase()}`;
+    const initialTemplate = matchedProvider
+      ? [
+          `DailyHelpz Request (${externalRef})`,
+          `To: ${matchedProvider.name}`,
+          `For: ${plan.request.requesterProfile.displayName}`,
+          `Need: ${plan.summary}`,
+          `Window: ${body.preferredTimeWindow ?? "Flexible"}`,
+          `Transport: ${body.needsTransport ? "Pickup/transport needed" : "Not needed"}`,
+          `Please Accept or Decline in your DailyHelpz Provider Portal.`,
+        ].join("\n")
+      : null;
 
     const [approval, task] = await prisma.$transaction([
       prisma.approval.create({
@@ -171,12 +215,16 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
           requestId: plan.requestId,
           planId: plan.id,
           type: "COORDINATOR_FOLLOW_UP",
-          status: "IN_PROGRESS",
-          assignedToUserId: coordinatorMembership?.userId ?? null,
+          status: matchedProvider ? "PENDING" : "IN_PROGRESS",
+          assignedToUserId: coordinatorMembership?.userId ?? actorUserId,
           selectedProviderId: resolvedProviderId,
           preferredTimeWindow: body.preferredTimeWindow ?? null,
           needsTransport: body.needsTransport ?? false,
-          externalReference: `DEMO-TASK-${plan.id.slice(-6).toUpperCase()}`,
+          externalReference: externalRef,
+          providerStatus: matchedProvider ? "PENDING_ACCEPTANCE" : "NOT_SENT",
+          initialTemplate,
+          providerDistanceKm: matchedDistanceKm,
+          smsSentAt: matchedProvider ? new Date() : null,
           idempotencyKey,
         },
         include: {
@@ -351,6 +399,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     return { task: updatedTask };
   });
 
+
   app.post("/api/coordination-tasks/:taskId/reassign", async (req) => {
     const { taskId } = TaskParamsSchema.parse(req.params);
     const body = ReassignTaskInputSchema.parse(req.body);
@@ -396,6 +445,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     return { task: updatedTask };
   });
 
+
   app.post("/api/coordination-tasks/:taskId/sms-sent", async (req) => {
     const { taskId } = TaskParamsSchema.parse(req.params);
     const actorUserId = await resolveActorUserId(req);
@@ -431,6 +481,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
 
     return { task: updatedTask };
   });
+
 
   app.post("/api/coordination-tasks/:taskId/confirm-sms", async (req) => {
     const { taskId } = TaskParamsSchema.parse(req.params);
@@ -470,6 +521,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
 
     return { task: updatedTask };
   });
+
 
   app.post("/api/coordination-tasks/:taskId/call", async (req) => {
     const { taskId } = TaskParamsSchema.parse(req.params);
@@ -515,6 +567,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     return { task: updatedTask };
   });
 
+
   app.post("/api/coordination-tasks/:taskId/complete", async (req) => {
     const { taskId } = TaskParamsSchema.parse(req.params);
     const actorUserId = await resolveActorUserId(req);
@@ -550,6 +603,78 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     });
 
     return { task: updatedTask };
+  });
+
+
+  app.post("/api/coordination-tasks/:taskId/dispatch", async (req) => {
+    const { taskId } = TaskParamsSchema.parse(req.params);
+    const body = DispatchProviderInputSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: {
+        request: { include: { requesterProfile: true } },
+      },
+    });
+    if (!task) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Coordination task not found.");
+    }
+    await assertFamilyMember(task.request.familyId, actorUserId);
+
+    const provider = await prisma.provider.findUnique({
+      where: { id: body.providerId },
+    });
+    if (!provider) {
+      throw new AppError(404, "PROVIDER_NOT_FOUND", "Provider not found.");
+    }
+
+    const template = [
+      `DailyHelpz Request (${task.externalReference ?? task.id.slice(-6).toUpperCase()})`,
+      `To: ${provider.name}`,
+      `For: ${task.request.requesterProfile.displayName}`,
+      `Need: ${task.request.normalizedSummary ?? "Family assistance coordination"}`,
+      `Window: ${body.preferredTimeWindow ?? task.preferredTimeWindow ?? "Flexible"}`,
+      `Transport: ${
+        (body.needsTransport ?? task.needsTransport)
+          ? "Pickup/transport needed"
+          : "Not needed"
+      }`,
+      `Please Accept or Decline in your DailyHelpz Provider Portal.`,
+    ].join("\n");
+
+    const updated = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: {
+        selectedProviderId: provider.id,
+        preferredTimeWindow:
+          body.preferredTimeWindow ?? task.preferredTimeWindow,
+        needsTransport: body.needsTransport ?? task.needsTransport,
+        providerStatus: "PENDING_ACCEPTANCE",
+        initialTemplate: template,
+        smsSentAt: new Date(),
+        smsConfirmedAt: null,
+      },
+      include: {
+        assignedToUser: { select: { id: true, displayName: true } },
+        selectedProvider: true,
+      },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId,
+      eventType: "NOTIFICATION_SENT",
+      summary: `Dispatched initial request template to ${provider.name} via In-App Portal + ${body.channel}.`,
+      metadata: {
+        taskId: task.id,
+        providerId: provider.id,
+        channel: body.channel,
+      },
+    });
+
+    return { task: updated, template };
   });
 
   // P1: Controlled 404Error Emergency Simulation (explicitly demo-only)

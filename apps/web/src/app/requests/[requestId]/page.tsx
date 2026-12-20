@@ -66,10 +66,16 @@ interface RequestDetailResponse {
       preferredTimeWindow: string | null;
       needsTransport: boolean;
       externalReference: string | null;
+      providerStatus?: string | null;
+      initialTemplate?: string | null;
+      providerDistanceKm?: number | null;
+      smsSentAt?: string | null;
+      smsConfirmedAt?: string | null;
       assignedToUser: { displayName: string } | null;
       selectedProvider: {
         id: string;
         name: string;
+        phoneLabel?: string | null;
         addressLabel: string;
         isDemoData: boolean;
       } | null;
@@ -94,6 +100,11 @@ interface RequestDetailResponse {
     category: string;
     addressLabel: string;
     availabilityLabel: string;
+    phoneLabel?: string | null;
+    serviceArea?: string | null;
+    operatingHours?: string | null;
+    hourlyRateLabel?: string | null;
+    bio?: string | null;
     latitude?: number | null;
     longitude?: number | null;
     distanceKm?: number | null;
@@ -107,6 +118,7 @@ export default function RequestDetailPage() {
   const { persona } = usePersona();
   const [data, setData] = useState<RequestDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchingProviders, setSearchingProviders] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
@@ -156,6 +168,84 @@ export default function RequestDetailPage() {
   useEffect(() => {
     void loadDetail();
   }, [params.requestId, persona.id]);
+
+  const handleSearchNearbyProviders = async () => {
+    setSearchingProviders(true);
+    setError(null);
+    try {
+      let query = "";
+      if (typeof navigator !== "undefined" && navigator.geolocation) {
+        const coords = await new Promise<{ lat: number; lng: number } | null>(
+          (resolve) => {
+            navigator.geolocation.getCurrentPosition(
+              (pos) =>
+                resolve({
+                  lat: pos.coords.latitude,
+                  lng: pos.coords.longitude,
+                }),
+              () => resolve(null),
+              { timeout: 4000 }
+            );
+          }
+        );
+        if (coords) {
+          query = `?lat=${coords.lat}&lng=${coords.lng}`;
+        }
+      }
+      const res = await apiFetch<RequestDetailResponse>(
+        `/api/assistance-requests/${params.requestId}${query}`,
+        persona.id
+      );
+      setData(res);
+      const best =
+        res.providers.find((p) => p.category === res.request.category) ??
+        res.providers[0];
+      if (best) setSelectedProviderId(best.id);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not search nearby providers"
+      );
+    } finally {
+      setSearchingProviders(false);
+    }
+  };
+
+  const handleDispatchChannel = async (
+    taskId: string,
+    channel: "IN_APP" | "SMS" | "WHATSAPP",
+    phoneLabel?: string | null,
+    templateMsg?: string | null
+  ) => {
+    setActionBusy(true);
+    setError(null);
+    try {
+      if (channel === "WHATSAPP" && phoneLabel) {
+        const digits = phoneLabel.replace(/[^\d]/g, "");
+        if (digits) {
+          window.open(
+            `https://wa.me/${digits}?text=${encodeURIComponent(
+              templateMsg ?? "DailyHelpz Assistance Request"
+            )}`,
+            "_blank",
+            "noopener,noreferrer"
+          );
+        }
+      } else if (channel === "SMS" && phoneLabel) {
+        window.location.href = `sms:${phoneLabel}?body=${encodeURIComponent(
+          templateMsg ?? "DailyHelpz Assistance Request"
+        )}`;
+      }
+      await apiFetch(`/api/coordination-tasks/${taskId}/dispatch`, persona.id, {
+        method: "POST",
+        body: JSON.stringify({ channel }),
+      });
+      await loadDetail();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Dispatch failed");
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const handleApprove = async (planId: string) => {
     setActionBusy(true);
@@ -327,14 +417,14 @@ export default function RequestDetailPage() {
       `Summary: ${request.normalizedSummary ?? request.originalMessage}`,
       ...(task
         ? [
-            `Helper: ${task.assignedToUser?.displayName ?? "Coordinator"}`,
-            ...(task.selectedProvider
-              ? [`Provider: ${task.selectedProvider.name} (Demo)`]
-              : []),
-            ...(task.preferredTimeWindow
-              ? [`Window: ${task.preferredTimeWindow}`]
-              : []),
-          ]
+          `Helper: ${task.assignedToUser?.displayName ?? "Coordinator"}`,
+          ...(task.selectedProvider
+            ? [`Provider: ${task.selectedProvider.name} (Demo)`]
+            : []),
+          ...(task.preferredTimeWindow
+            ? [`Window: ${task.preferredTimeWindow}`]
+            : []),
+        ]
         : []),
     ];
     try {
@@ -404,10 +494,10 @@ export default function RequestDetailPage() {
             request.status === "COMPLETED"
               ? 3
               : request.status === "IN_PROGRESS" || request.status === "APPROVED"
-              ? 2
-              : request.plans.length > 0
-              ? 1
-              : 0;
+                ? 2
+                : request.plans.length > 0
+                  ? 1
+                  : 0;
           const isTerminalNegative =
             request.status === "REJECTED" || request.status === "CANCELLED";
 
@@ -418,18 +508,16 @@ export default function RequestDetailPage() {
                 return (
                   <div key={stage.key} className="space-y-1">
                     <div
-                      className={`h-1.5 rounded-full transition-colors ${
-                        isTerminalNegative && idx === activeIdx
+                      className={`h-1.5 rounded-full transition-colors ${isTerminalNegative && idx === activeIdx
                           ? "bg-rose-400"
                           : done
-                          ? "bg-[#1b6b52]"
-                          : "bg-[#e8e3d9]"
-                      }`}
+                            ? "bg-[#1b6b52]"
+                            : "bg-[#e8e3d9]"
+                        }`}
                     />
                     <span
-                      className={`block text-[11px] font-medium ${
-                        done ? "text-[#1b6b52]" : "text-[#55625d]"
-                      }`}
+                      className={`block text-[11px] font-medium ${done ? "text-[#1b6b52]" : "text-[#55625d]"
+                        }`}
                     >
                       {stage.label}
                     </span>
@@ -510,28 +598,28 @@ export default function RequestDetailPage() {
 
       {(request.urgencyLabel === "URGENT_REVIEW" ||
         request.category === "URGENT_CONCERN") && (
-        <section className="rounded-2xl bg-amber-50 border border-amber-300 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-900 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-amber-950">
-                Urgent Safety Guidance
-              </p>
-              <p className="text-xs text-amber-900">
-                If anyone is in immediate danger, contact local emergency
-                services (911 / 112) directly. DailyHelpz cannot place real
-                emergency calls.
-              </p>
+          <section className="rounded-2xl bg-amber-50 border border-amber-300 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-900 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-amber-950">
+                  Urgent Safety Guidance
+                </p>
+                <p className="text-xs text-amber-900">
+                  If anyone is in immediate danger, contact local emergency
+                  services (911 / 112) directly. DailyHelpz cannot place real
+                  emergency calls.
+                </p>
+              </div>
             </div>
-          </div>
-          <Link
-            href="/emergency-demo"
-            className="shrink-0 rounded-xl bg-amber-900 px-4 py-2 text-xs font-medium text-white hover:bg-amber-950"
-          >
-            Open Urgent Demo (404Error)
-          </Link>
-        </section>
-      )}
+            <Link
+              href="/emergency-demo"
+              className="shrink-0 rounded-xl bg-amber-900 px-4 py-2 text-xs font-medium text-white hover:bg-amber-950"
+            >
+              Open Urgent Demo (404Error)
+            </Link>
+          </section>
+        )}
 
       {/* S04 Understanding & Plan */}
       {latestPlan && (
@@ -611,11 +699,10 @@ export default function RequestDetailPage() {
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${
-                    step.requiresApproval
+                  className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${step.requiresApproval
                       ? "bg-amber-100 text-amber-900"
                       : "bg-slate-100 text-slate-700"
-                  }`}
+                    }`}
                 >
                   {step.requiresApproval ? "Requires approval" : "Informational"}
                 </span>
@@ -631,49 +718,78 @@ export default function RequestDetailPage() {
 
           {/* S05 Approval Review (only if not yet decided) */}
           {!latestPlan.approval && (
-            <div className="rounded-xl border-2 border-[#1b6b52]/30 bg-[#f7fbf9] p-5 space-y-4">
-              <h3 className="text-sm font-semibold text-[#1c2421]">
+            <div className="rounded-2xl border border-[#D6D4CE] bg-[#F5F4F0] p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-[#1A1917]">
                 Approval Review — Confirm before coordinating
               </h3>
 
               {hasProviderStep && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-[#1c2421]">
-                      Select a clinic / partner option
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-[#1A1917]">
+                      Nearby Best-Match Providers
                     </label>
-                    <span className="text-[11px] font-medium bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
-                      Demo data
-                    </span>
+                    <button
+                      type="button"
+                      disabled={searchingProviders}
+                      onClick={handleSearchNearbyProviders}
+                      className="rounded-full bg-[#1C1B19] px-3 py-1 text-[11px] font-medium text-[#FAF9F6] hover:bg-[#121110] disabled:opacity-60"
+                    >
+                      {searchingProviders ? "Searching..." : "Find Closest"}
+                    </button>
                   </div>
+
+                  {searchingProviders && (
+                    <div className="rounded-xl border border-[#E9E8E4] bg-white px-3.5 py-2.5 text-xs text-[#57554F]">
+                      Searching &amp; ranking closest verified providers near you...
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {providers.map((p) => (
+                    {providers.map((p, idx) => (
                       <label
                         key={p.id}
-                        className={`rounded-xl border p-3 cursor-pointer text-xs space-y-1 ${
-                          selectedProviderId === p.id
-                            ? "border-[#1b6b52] bg-white ring-1 ring-[#1b6b52]"
-                            : "border-[#e4dfd5] bg-white/70"
-                        }`}
+                        className={`rounded-2xl border p-3.5 cursor-pointer text-xs space-y-1 transition-colors ${selectedProviderId === p.id
+                            ? "border-[#1C1B19] bg-white ring-1 ring-[#1C1B19]"
+                            : "border-[#E9E8E4] bg-white/80 hover:border-[#D6D4CE]"
+                          }`}
                       >
-                        <div className="flex items-center gap-2 font-medium text-[#1c2421]">
-                          <input
-                            type="radio"
-                            name="provider"
-                            value={p.id}
-                            checked={selectedProviderId === p.id}
-                            onChange={() => setSelectedProviderId(p.id)}
-                          />
-                          {p.name}
+                        <div className="flex items-center justify-between gap-2 font-medium text-[#1A1917]">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name="provider"
+                              value={p.id}
+                              checked={selectedProviderId === p.id}
+                              onChange={() => setSelectedProviderId(p.id)}
+                            />
+                            {p.name}
+                          </div>
+                          <span className="rounded-full bg-[#ECF3EE] text-[#26523D] px-2 py-0.5 text-[10px] font-semibold">
+                            {p.distanceKm != null
+                              ? `${p.distanceKm} km`
+                              : idx === 0
+                                ? "Best Match"
+                                : "Nearby"}
+                          </span>
                         </div>
-                        <p className="text-[#55625d] pl-5">{p.addressLabel}</p>
-                        <p className="text-[#1b6b52] pl-5">
-                          {p.availabilityLabel}
-                          {p.distanceKm != null
-                            ? ` · ${p.distanceKm} km away${
-                                p.isDistant ? " (transport suggested)" : ""
-                              }`
-                            : ""}
+                        <p className="text-[#57554F] pl-5">{p.addressLabel}</p>
+                        {p.phoneLabel && (
+                          <p className="text-[#57554F] pl-5">
+                            Contact: {p.phoneLabel}
+                            {p.operatingHours ? ` · ${p.operatingHours}` : ""}
+                          </p>
+                        )}
+                        {(p.hourlyRateLabel || p.serviceArea) && (
+                          <p className="text-[#57554F] pl-5">
+                            {[p.hourlyRateLabel, p.serviceArea]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                        <p className="text-[#26523D] pl-5">
+                          {p.bio ?? p.availabilityLabel}
+                          {p.isDistant ? " · Transport suggested" : ""}
                         </p>
                       </label>
                     ))}
@@ -736,7 +852,7 @@ export default function RequestDetailPage() {
                 <button
                   onClick={() => handleApprove(latestPlan.id)}
                   disabled={actionBusy}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#1b6b52] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#14533f] disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#1C1B19] px-5 py-2.5 text-sm font-medium text-[#FAF9F6] hover:bg-[#121110] disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Approve &amp; coordinate
@@ -779,14 +895,79 @@ export default function RequestDetailPage() {
                   Ref: {task.externalReference}
                 </p>
                 {task.selectedProvider && (
-                  <p className="text-xs text-[#55625d]">
-                    Provider: {task.selectedProvider.name} (
-                    {task.selectedProvider.isDemoData ? "Demo data" : "Verified"}
-                    )
-                  </p>
+                  <div className="space-y-1.5 pt-1">
+                    <p className="text-xs text-[#57554F]">
+                      Provider: <strong className="text-[#1A1917]">{task.selectedProvider.name}</strong>
+                      {task.selectedProvider.phoneLabel
+                        ? ` · ${task.selectedProvider.phoneLabel}`
+                        : ""}
+                      {task.providerDistanceKm != null
+                        ? ` (${task.providerDistanceKm} km)`
+                        : ""}
+                    </p>
+                    {task.providerStatus && (
+                      <p className="text-xs font-medium text-[#26523D]">
+                        Provider status:{" "}
+                        {task.providerStatus === "ACCEPTED"
+                          ? "Accepted & Connected ✓"
+                          : task.providerStatus === "DECLINED"
+                            ? "Declined (Auto-fallback triggered)"
+                            : "Awaiting Provider Acceptance"}
+                      </p>
+                    )}
+                    {task.initialTemplate && (
+                      <p className="text-xs bg-[#F5F4F0] border border-[#E9E8E4] rounded-xl p-2.5 text-[#57554F]">
+                        {task.initialTemplate}
+                      </p>
+                    )}
+                    {task.status !== "COMPLETED" && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            handleDispatchChannel(
+                              task.id,
+                              "SMS",
+                              task.selectedProvider?.phoneLabel,
+                              task.initialTemplate
+                            )
+                          }
+                          className="rounded-lg border border-[#D6D4CE] bg-[#F5F4F0] px-2.5 py-1 text-xs font-medium text-[#1A1917] hover:border-[#1C1B19]"
+                        >
+                          {task.smsSentAt ? "Resend SMS" : "Send SMS"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            handleDispatchChannel(
+                              task.id,
+                              "WHATSAPP",
+                              task.selectedProvider?.phoneLabel,
+                              task.initialTemplate
+                            )
+                          }
+                          className="rounded-lg border border-[#D6D4CE] bg-[#F5F4F0] px-2.5 py-1 text-xs font-medium text-[#1A1917] hover:border-[#1C1B19]"
+                        >
+                          WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            handleDispatchChannel(task.id, "IN_APP")
+                          }
+                          className="rounded-lg border border-[#D6D4CE] bg-[#F5F4F0] px-2.5 py-1 text-xs font-medium text-[#1A1917] hover:border-[#1C1B19]"
+                        >
+                          In-App Ping
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 )}
                 {task.preferredTimeWindow && (
-                  <p className="text-xs text-[#55625d]">
+                  <p className="text-xs text-[#57554F]">
                     Window: {task.preferredTimeWindow} · Transport:{" "}
                     {task.needsTransport ? "Requested" : "Not needed"}
                   </p>
@@ -798,21 +979,21 @@ export default function RequestDetailPage() {
                   <button
                     onClick={() => handleClaimTask(task.id)}
                     disabled={actionBusy}
-                    className="rounded-xl border border-[#d6cfc2] bg-white px-3 py-2 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52] disabled:opacity-60"
+                    className="rounded-xl border border-[#D6D4CE] bg-white px-3 py-2 text-xs font-medium text-[#1A1917] hover:border-[#1C1B19] disabled:opacity-60"
                   >
                     Claim as {persona.name.split(" ")[0]}
                   </button>
                   <button
                     onClick={() => handleReassignTask(task.id, "user_priya")}
                     disabled={actionBusy}
-                    className="rounded-xl border border-[#d6cfc2] bg-white px-3 py-2 text-xs font-medium text-[#55625d] hover:border-[#1b6b52] disabled:opacity-60"
+                    className="rounded-xl border border-[#D6D4CE] bg-white px-3 py-2 text-xs font-medium text-[#57554F] hover:border-[#1C1B19] disabled:opacity-60"
                   >
                     Backup: Priya
                   </button>
                   <button
                     onClick={() => handleCompleteTask(task.id)}
                     disabled={actionBusy}
-                    className="rounded-xl bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white hover:bg-[#14533f] disabled:opacity-60"
+                    className="rounded-xl bg-[#1C1B19] px-4 py-2 text-xs font-medium text-[#FAF9F6] hover:bg-[#121110] disabled:opacity-60"
                   >
                     Mark completed
                   </button>

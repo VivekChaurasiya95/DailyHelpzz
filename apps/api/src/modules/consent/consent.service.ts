@@ -1,6 +1,7 @@
 import type { ConsentScope } from "@dailyhelpz/contracts";
 import { AppError } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
+import { decryptField } from "../../lib/crypto.js";
 import { recordActivity } from "../activity/activity.service.js";
 
 export async function getActiveConsentGrants(
@@ -54,7 +55,11 @@ export function sanitizeCareContext<
   },
 >(profile: T, hasNotesConsent: boolean): T {
   if (hasNotesConsent) {
-    return profile;
+    return {
+      ...profile,
+      assistanceNotes: decryptField(profile.assistanceNotes) ?? null,
+      accessibilityNeeds: decryptField(profile.accessibilityNeeds) ?? null,
+    };
   }
   return {
     ...profile,

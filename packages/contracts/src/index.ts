@@ -199,6 +199,36 @@ export type CreateRoutineCheckInInput = z.infer<
   typeof CreateRoutineCheckInInputSchema
 >;
 
+export const JoinFamilyInputSchema = z.object({
+  inviteCode: z.string().trim().min(4).max(24),
+});
+export type JoinFamilyInput = z.infer<typeof JoinFamilyInputSchema>;
+
+export const UpdateMemberRoleInputSchema = z.object({
+  role: FamilyRoleSchema,
+});
+export type UpdateMemberRoleInput = z.infer<
+  typeof UpdateMemberRoleInputSchema
+>;
+
+export const ProviderRespondInputSchema = z.object({
+  decision: z.enum(["ACCEPTED", "DECLINED"]),
+  reason: z.string().trim().max(240).optional(),
+});
+export type ProviderRespondInput = z.infer<
+  typeof ProviderRespondInputSchema
+>;
+
+export const DispatchProviderInputSchema = z.object({
+  providerId: z.string().min(1),
+  preferredTimeWindow: z.string().trim().max(120).optional(),
+  needsTransport: z.boolean().optional(),
+  channel: z.enum(["IN_APP", "SMS", "WHATSAPP"]).default("IN_APP"),
+});
+export type DispatchProviderInput = z.infer<
+  typeof DispatchProviderInputSchema
+>;
+
 export const UpdateProviderContactSchema = z.object({
   phoneLabel: z.string().trim().min(5).max(40),
   addressLabel: z.string().trim().min(3).max(200).optional(),

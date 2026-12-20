@@ -18,6 +18,7 @@ import {
   sanitizeCareContext,
 } from "./consent.service.js";
 import { AppError } from "@dailyhelpz/shared";
+import { decryptField, encryptField } from "../../lib/crypto.js";
 
 const ProfileParamsSchema = z.object({ profileId: z.string().min(1) });
 const ConsentParamsSchema = z.object({ consentId: z.string().min(1) });
@@ -125,13 +126,13 @@ export async function registerConsentRoutes(app: FastifyInstance) {
           ? { preferredClinicLabel: body.preferredClinicLabel }
           : {}),
         ...(body.accessibilityNeeds !== undefined
-          ? { accessibilityNeeds: body.accessibilityNeeds }
+          ? { accessibilityNeeds: encryptField(body.accessibilityNeeds) }
           : {}),
         ...(body.preferredTimeWindow !== undefined
           ? { preferredTimeWindow: body.preferredTimeWindow }
           : {}),
         ...(body.assistanceNotes !== undefined
-          ? { assistanceNotes: body.assistanceNotes }
+          ? { assistanceNotes: encryptField(body.assistanceNotes) }
           : {}),
       },
     });
@@ -164,7 +165,13 @@ export async function registerConsentRoutes(app: FastifyInstance) {
       take: 15,
     });
 
-    return { checkIns, consentHidden: false };
+    return {
+      checkIns: checkIns.map((ci) => ({
+        ...ci,
+        note: decryptField(ci.note) ?? null,
+      })),
+      consentHidden: false,
+    };
   });
 
   app.post("/api/profiles/:profileId/check-ins", async (req, reply) => {
@@ -193,7 +200,7 @@ export async function registerConsentRoutes(app: FastifyInstance) {
         recordedByUserId: actorUserId,
         label: body.label,
         status: body.status,
-        note: body.note,
+        note: encryptField(body.note),
       },
       include: {
         recordedByUser: { select: { id: true, displayName: true } },

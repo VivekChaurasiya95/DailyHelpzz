@@ -18,6 +18,7 @@ import {
   apiFetch,
   DEFAULT_FAMILY_ID,
   DEMO_PERSONAS,
+  setWebAuthToken,
   type DemoPersona,
   type ProviderSession,
 } from "@/lib/api";
@@ -27,8 +28,13 @@ interface PersonaContextValue {
   familyId: string;
   providerSession: ProviderSession | null;
   setPersonaId: (id: string) => void;
-  loginAsUser: (user: DemoPersona, familyId?: string | null) => void;
-  loginAsProvider: (provider: ProviderSession) => void;
+  setFamilyId: (id: string) => void;
+  loginAsUser: (
+    user: DemoPersona,
+    familyId?: string | null,
+    token?: string | null
+  ) => void;
+  loginAsProvider: (provider: ProviderSession, token?: string | null) => void;
   clearCustomAuth: () => void;
 }
 
@@ -37,6 +43,7 @@ const PersonaContext = createContext<PersonaContextValue>({
   familyId: DEFAULT_FAMILY_ID,
   providerSession: null,
   setPersonaId: () => {},
+  setFamilyId: () => {},
   loginAsUser: () => {},
   loginAsProvider: () => {},
   clearCustomAuth: () => {},
@@ -71,10 +78,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           customUser?: DemoPersona | null;
           familyId?: string;
           providerSession?: ProviderSession | null;
+          authToken?: string | null;
         };
         if (parsed.customUser) setCustomUser(parsed.customUser);
         if (parsed.familyId) setFamilyId(parsed.familyId);
         if (parsed.providerSession) setProviderSession(parsed.providerSession);
+        if (parsed.authToken) setWebAuthToken(parsed.authToken);
       }
     } catch {
       // ignore storage errors
@@ -90,6 +99,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     customUser: DemoPersona | null;
     familyId: string;
     providerSession: ProviderSession | null;
+    authToken?: string | null;
   }) => {
     try {
       window.localStorage.setItem("dailyhelpz_auth", JSON.stringify(next));
@@ -103,31 +113,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setProviderSession(null);
     setFamilyId(DEFAULT_FAMILY_ID);
     setPersonaIdState(id);
+    setWebAuthToken(null);
     persistAuth({
       customUser: null,
       familyId: DEFAULT_FAMILY_ID,
       providerSession: null,
+      authToken: null,
     });
   };
 
-  const loginAsUser = (user: DemoPersona, newFamilyId?: string | null) => {
+  const loginAsUser = (
+    user: DemoPersona,
+    newFamilyId?: string | null,
+    token?: string | null
+  ) => {
     const nextFamily = newFamilyId ?? DEFAULT_FAMILY_ID;
     setProviderSession(null);
     setCustomUser(user);
     setFamilyId(nextFamily);
+    setWebAuthToken(token ?? null);
     persistAuth({
       customUser: user,
       familyId: nextFamily,
       providerSession: null,
+      authToken: token ?? null,
     });
   };
 
-  const loginAsProvider = (provider: ProviderSession) => {
-    setProviderSession(provider);
+  const loginAsProvider = (
+    provider: ProviderSession,
+    token?: string | null
+  ) => {
+    const resolvedToken = token ?? provider.token ?? null;
+    const nextProvider = { ...provider, token: resolvedToken };
+    setProviderSession(nextProvider);
     persistAuth({
       customUser,
       familyId,
-      providerSession: provider,
+      providerSession: nextProvider,
     });
   };
 
@@ -136,10 +159,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setProviderSession(null);
     setFamilyId(DEFAULT_FAMILY_ID);
     setPersonaIdState(DEMO_PERSONAS[0].id);
+    setWebAuthToken(null);
     persistAuth({
       customUser: null,
       familyId: DEFAULT_FAMILY_ID,
       providerSession: null,
+      authToken: null,
     });
   };
 
@@ -170,41 +195,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         familyId,
         providerSession,
         setPersonaId,
+        setFamilyId,
         loginAsUser,
         loginAsProvider,
         clearCustomAuth,
       }}
     >
-      <div className="min-h-screen flex flex-col bg-[#f7f5f0] text-[#1c2421]">
+      <div className="min-h-screen flex flex-col bg-[#FAFAF8] text-[#1A1917]">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#e4dfd5]">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E9E8E4]">
           <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#1b6b52] text-white flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-[#1C1B19] text-[#FAF9F6] flex items-center justify-center">
                 <HeartHandshake className="w-5 h-5" />
               </div>
               <div>
                 <Link
                   href="/"
-                  className="font-semibold text-base tracking-tight text-[#1c2421]"
+                  className="font-semibold text-base tracking-tight text-[#1A1917]"
                 >
                   DailyHelpz
                 </Link>
-                <p className="text-xs text-[#55625d]">
-                  Family Care Coordinator · Demo
+                <p className="text-xs text-[#57554F]">
+                  Family Care Coordinator
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
               {!customUser && !providerSession && (
-                <label className="flex items-center gap-2 text-xs text-[#55625d]">
+                <label className="flex items-center gap-2 text-xs text-[#57554F]">
                   <span className="hidden sm:inline">Acting as:</span>
                   <select
                     aria-label="Acting as family member"
                     value={persona.id}
                     onChange={(e) => setPersonaId(e.target.value)}
-                    className="rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-2.5 py-1.5 text-sm font-medium text-[#1c2421] focus:outline-none focus:ring-2 focus:ring-[#1b6b52]"
+                    className="rounded-xl border border-[#D6D4CE] bg-[#F5F4F0] px-2.5 py-1.5 text-sm font-medium text-[#1A1917] focus:outline-none focus:ring-2 focus:ring-[#1C1B19]"
                   >
                     {DEMO_PERSONAS.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -218,7 +244,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {providerSession && (
                 <Link
                   href="/provider-portal"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6ebe2] bg-[#eaf4f0] px-2.5 py-1.5 text-xs font-medium text-[#1b6b52]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D4CE] bg-[#ECF3EE] px-2.5 py-1.5 text-xs font-medium text-[#26523D]"
                 >
                   <Wrench className="w-3.5 h-3.5" />
                   <span>{providerSession.name}</span>
@@ -227,7 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <Link
                 href="/auth"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-2.5 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D6D4CE] bg-[#F5F4F0] px-2.5 py-1.5 text-xs font-medium text-[#1A1917] hover:border-[#1C1B19]"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>{customUser || providerSession ? "Account" : "Sign in"}</span>
@@ -235,7 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <Link
                 href="/emergency-demo"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DCC2] bg-[#F7F1E3] px-2.5 py-1.5 text-xs font-medium text-[#7B5B18] hover:opacity-90 transition-opacity"
               >
                 <ShieldAlert className="w-3.5 h-3.5" />
                 <span>Urgent Demo</span>
@@ -244,7 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Desktop / Tablet Nav */}
-          <nav className="hidden sm:block border-t border-[#efeae1] bg-[#fcfbf8]">
+          <nav className="hidden sm:block border-t border-[#E9E8E4] bg-[#FAFAF8]">
             <div className="max-w-5xl mx-auto px-4 flex gap-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -258,14 +284,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     href={item.href}
                     className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                       active
-                        ? "border-[#1b6b52] text-[#1b6b52]"
-                        : "border-transparent text-[#55625d] hover:text-[#1c2421]"
+                        ? "border-[#1C1B19] text-[#1A1917]"
+                        : "border-transparent text-[#57554F] hover:text-[#1A1917]"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                     {item.label}
                     {item.href === "/requests" && pendingCount > 0 && (
-                      <span className="ml-1 rounded-full bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[10px] font-semibold">
+                      <span className="ml-1 rounded-full bg-[#F7F1E3] text-[#7B5B18] px-1.5 py-0.5 text-[10px] font-semibold">
                         {pendingCount}
                       </span>
                     )}
@@ -282,7 +308,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
 
         {/* Mobile Bottom Nav */}
-        <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#e4dfd5] flex justify-around py-2">
+        <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E9E8E4] flex justify-around py-2">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
@@ -294,7 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={`flex flex-col items-center gap-1 px-3 py-1 text-xs font-medium ${
-                  active ? "text-[#1b6b52]" : "text-[#55625d]"
+                  active ? "text-[#1C1B19]" : "text-[#8C8981]"
                 }`}
               >
                 <Icon className="w-5 h-5" />

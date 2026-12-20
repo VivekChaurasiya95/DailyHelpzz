@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { CheckCircle2, Save, Wrench } from "lucide-react-native";
+import { CheckCircle2, Save, Wrench, XCircle } from "lucide-react-native";
 import { API_BASE_URL, usePersona } from "@/lib/api";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic, StatusPill } from "@/components/PremiumUI";
@@ -103,13 +103,36 @@ export default function ProviderPortalScreen() {
     }
   };
 
-  const handleConfirmTask = async (taskId: string) => {
+  const handleRespondTask = async (
+    taskId: string,
+    decision: "ACCEPTED" | "DECLINED"
+  ) => {
     if (!providerSession) return;
     safeHaptic();
-    await fetch(`${API_BASE_URL}/api/provider-portal/tasks/${taskId}/confirm`, {
-      method: "POST",
-      headers: { "x-provider-id": providerSession.id },
-    });
+    const res = await fetch(
+      `${API_BASE_URL}/api/provider-portal/tasks/${taskId}/respond`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-provider-id": providerSession.id,
+          ...(providerSession.token
+            ? { Authorization: `Bearer ${providerSession.token}` }
+            : {}),
+        },
+        body: JSON.stringify({ decision }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (decision === "DECLINED") {
+      setMsg(
+        data?.fallbackProvider
+          ? `Declined. Re-routed automatically to ${data.fallbackProvider.name}.`
+          : "Declined. Marked for family review."
+      );
+    } else {
+      setMsg("Booking accepted! You are now connected with the family.");
+    }
     await load();
   };
 
@@ -210,32 +233,52 @@ export default function ProviderPortalScreen() {
         {provider.tasks.length === 0 ? (
           <Text style={styles.sub}>No bookings assigned yet.</Text>
         ) : (
-          provider.tasks.map((t) => (
+          provider.tasks.map((t: any) => (
             <View key={t.id} style={styles.taskCard}>
               <View style={styles.rowBetween}>
                 <Text style={styles.label}>
                   {t.request.requesterProfile.displayName}
                 </Text>
-                <StatusPill status={t.status} />
+                <StatusPill status={t.providerStatus ?? t.status} />
               </View>
               <Text style={styles.sub}>
                 {t.request.normalizedSummary ?? t.request.originalMessage}
               </Text>
+              {t.providerDistanceKm != null && (
+                <Text style={styles.meta}>
+                  Distance from family: {t.providerDistanceKm} km
+                </Text>
+              )}
               {t.preferredTimeWindow && (
                 <Text style={styles.meta}>Window: {t.preferredTimeWindow}</Text>
               )}
-              {!t.smsConfirmedAt ? (
-                <TouchableOpacity
-                  onPress={() => handleConfirmTask(t.id)}
-                  style={styles.confirmBtn}
-                >
-                  <CheckCircle2 size={14} color="#FFFFFF" />
-                  <Text style={styles.confirmText}>
-                    Confirm Booking (Unlocks Call)
-                  </Text>
-                </TouchableOpacity>
+              {t.initialTemplate && (
+                <View style={styles.templateBox}>
+                  <Text style={styles.templateLabel}>INITIAL REQUEST TEMPLATE</Text>
+                  <Text style={styles.templateText}>{t.initialTemplate}</Text>
+                </View>
+              )}
+              {!t.smsConfirmedAt && t.providerStatus !== "ACCEPTED" ? (
+                <View style={styles.actionRow}>
+                  <TouchableOpacity
+                    onPress={() => handleRespondTask(t.id, "ACCEPTED")}
+                    style={[styles.confirmBtn, { flex: 1 }]}
+                  >
+                    <CheckCircle2 size={14} color="#FFFFFF" />
+                    <Text style={styles.confirmText}>Accept &amp; Connect</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleRespondTask(t.id, "DECLINED")}
+                    style={[styles.rejectBtn, { flex: 1 }]}
+                  >
+                    <XCircle size={14} color="#991B1B" />
+                    <Text style={styles.rejectText}>Reject (Auto-Fallback)</Text>
+                  </TouchableOpacity>
+                </View>
               ) : (
-                <Text style={styles.confirmedText}>Booking Confirmed ✓</Text>
+                <Text style={styles.confirmedText}>
+                  Booking Accepted &amp; Connected ✓
+                </Text>
               )}
             </View>
           ))
@@ -324,5 +367,32 @@ const styles = StyleSheet.create({
   },
   confirmText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   confirmedText: { fontSize: 12, fontWeight: "700", color: COLORS.emeraldInk },
+  templateBox: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 4,
+  },
+  templateLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.inkMuted,
+    letterSpacing: 0.6,
+  },
+  templateText: { fontSize: 11, color: COLORS.inkSecondary, lineHeight: 16 },
+  actionRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  rejectBtn: {
+    backgroundColor: "#FEE2E2",
+    borderRadius: 10,
+    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 4,
+  },
+  rejectText: { color: "#991B1B", fontSize: 12, fontWeight: "700" },
 });
 

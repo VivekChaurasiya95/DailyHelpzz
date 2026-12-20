@@ -3,15 +3,46 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   CreateFamilyInputSchema,
+  JoinFamilyInputSchema,
   LoginInputSchema,
+  ProviderRespondInputSchema,
   ProviderSignupInputSchema,
+  UpdateMemberRoleInputSchema,
   UpdateProviderContactSchema,
   UserSignupInputSchema,
 } from "@dailyhelpz/contracts";
 import { AppError } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
-import { resolveActorUserId } from "./identity.js";
+import { signSessionToken } from "../../lib/crypto.js";
+import {
+  assertFamilyMember,
+  resolveActorProviderId,
+  resolveActorUserId,
+} from "./identity.js";
 import { recordActivity } from "../activity/activity.service.js";
+
+function generateInviteCode(): string {
+  return `DHZ-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+function buildProviderTemplate(params: {
+  providerName: string;
+  requesterName: string;
+  summary: string;
+  timeWindow?: string | null;
+  needsTransport?: boolean;
+  externalRef?: string | null;
+}) {
+  return [
+    `DailyHelpz Request (${params.externalRef ?? "NEW"})`,
+    `To: ${params.providerName}`,
+    `For: ${params.requesterName}`,
+    `Need: ${params.summary}`,
+    `Window: ${params.timeWindow || "Flexible"}`,
+    `Transport: ${params.needsTransport ? "Pickup/transport needed" : "Not needed"}`,
+    `Please Accept or Decline in your DailyHelpz Provider Portal.`,
+  ].join("\n");
+}
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -60,59 +91,63 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       select: { id: true, displayName: true, email: true },
     });
 
-    let createdFamily: { id: string; name: string } | null = null;
-    let createdProfileId: string | null = null;
+    const effectiveFamilyName =
+      body.familyName?.trim() || `${body.displayName}'s Family`;
 
-    if (body.familyName) {
-      const family = await prisma.family.create({
-        data: { name: body.familyName },
-      });
-      await prisma.familyMembership.create({
-        data: {
+    const family = await prisma.family.create({
+      data: {
+        name: effectiveFamilyName,
+        inviteCode: generateInviteCode(),
+      },
+    });
+    await prisma.familyMembership.create({
+      data: {
+        familyId: family.id,
+        userId: user.id,
+        role: "OWNER",
+        status: "ACTIVE",
+      },
+    });
+    const profile = await prisma.memberProfile.create({
+      data: {
+        familyId: family.id,
+        userId: user.id,
+        displayName: user.displayName,
+        relationshipLabel: body.relationshipLabel ?? "Family Owner",
+        preferredContactMethod: body.preferredContactMethod ?? "In-app & SMS",
+      },
+    });
+    await prisma.consentGrant.createMany({
+      data: [
+        {
           familyId: family.id,
-          userId: user.id,
-          role: "OWNER",
-          status: "ACTIVE",
+          subjectProfileId: profile.id,
+          granteeUserId: user.id,
+          scope: "CONTACT_COORDINATION",
+          purpose: "Coordinate family assistance requests and bookings.",
+          status: "GRANTED",
         },
-      });
-      const profile = await prisma.memberProfile.create({
-        data: {
+        {
           familyId: family.id,
-          userId: user.id,
-          displayName: body.displayName,
-          relationshipLabel: body.relationshipLabel ?? "Family Owner",
-          preferredContactMethod: body.preferredContactMethod ?? "In-app & SMS",
+          subjectProfileId: profile.id,
+          granteeUserId: user.id,
+          scope: "ASSISTANCE_NOTES",
+          purpose: "Use scheduling preferences for assistance planning.",
+          status: "GRANTED",
         },
-      });
-      await prisma.consentGrant.createMany({
-        data: [
-          {
-            familyId: family.id,
-            subjectProfileId: profile.id,
-            granteeUserId: user.id,
-            scope: "CONTACT_COORDINATION",
-            purpose: "Coordinate family assistance requests and bookings.",
-            status: "GRANTED",
-          },
-          {
-            familyId: family.id,
-            subjectProfileId: profile.id,
-            granteeUserId: user.id,
-            scope: "ASSISTANCE_NOTES",
-            purpose: "Use scheduling preferences for assistance planning.",
-            status: "GRANTED",
-          },
-        ],
-      });
-      createdFamily = { id: family.id, name: family.name };
-      createdProfileId = profile.id;
-    }
+      ],
+    });
 
     return reply.status(201).send({
       role: "FAMILY_USER",
+      token: signSessionToken(user.id, "FAMILY_USER"),
       user,
-      family: createdFamily,
-      profileId: createdProfileId,
+      family: {
+        id: family.id,
+        name: family.name,
+        inviteCode: family.inviteCode,
+      },
+      profileId: profile.id,
     });
   });
 
@@ -143,16 +178,117 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     return {
       role: "FAMILY_USER",
+      token: signSessionToken(user.id, "FAMILY_USER"),
       user: { id: user.id, displayName: user.displayName, email: user.email },
       family: primaryFamily,
       families: user.memberships.map((m) => ({
         id: m.family.id,
         name: m.family.name,
+        inviteCode: m.family.inviteCode,
         role: m.role,
       })),
       profileId: primaryProfile?.id ?? null,
     };
   });
+
+  app.post("/api/families/join", async (req) => {
+    const body = JoinFamilyInputSchema.parse(req.body);
+    const actorUserId = await resolveActorUserId(req);
+
+    const family = await prisma.family.findFirst({
+      where: { inviteCode: body.inviteCode.trim().toUpperCase() },
+    });
+    if (!family) {
+      throw new AppError(404, "INVALID_INVITE_CODE", "Family invite code not found.");
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: actorUserId } });
+    if (!user) {
+      throw new AppError(404, "USER_NOT_FOUND", "User not found.");
+    }
+
+    await prisma.familyMembership.upsert({
+      where: { familyId_userId: { familyId: family.id, userId: actorUserId } },
+      update: { status: "ACTIVE" },
+      create: {
+        familyId: family.id,
+        userId: actorUserId,
+        role: "MEMBER",
+        status: "ACTIVE",
+      },
+    });
+
+    let profile = await prisma.memberProfile.findFirst({
+      where: { familyId: family.id, userId: actorUserId },
+    });
+    if (!profile) {
+      profile = await prisma.memberProfile.create({
+        data: {
+          familyId: family.id,
+          userId: actorUserId,
+          displayName: user.displayName,
+          relationshipLabel: "Family Member",
+          preferredContactMethod: "In-app notification",
+        },
+      });
+    }
+
+    await recordActivity({
+      familyId: family.id,
+      actorUserId,
+      eventType: "NOTIFICATION_SENT",
+      summary: `${user.displayName} joined ${family.name} via invite code.`,
+      metadata: { familyId: family.id },
+    });
+
+    return {
+      family: { id: family.id, name: family.name, inviteCode: family.inviteCode },
+      profileId: profile.id,
+    };
+  });
+
+  app.patch(
+    "/api/families/:familyId/members/:membershipId/role",
+    async (req) => {
+      const { familyId, membershipId } = z
+        .object({ familyId: z.string().min(1), membershipId: z.string().min(1) })
+        .parse(req.params);
+      const body = UpdateMemberRoleInputSchema.parse(req.body);
+      const actorUserId = await resolveActorUserId(req);
+
+      const actorMembership = await assertFamilyMember(familyId, actorUserId);
+      if (actorMembership.role !== "OWNER") {
+        throw new AppError(
+          403,
+          "OWNER_REQUIRED",
+          "Only a family OWNER can change member roles."
+        );
+      }
+
+      const target = await prisma.familyMembership.findUnique({
+        where: { id: membershipId },
+        include: { user: true },
+      });
+      if (!target || target.familyId !== familyId) {
+        throw new AppError(404, "MEMBERSHIP_NOT_FOUND", "Family membership not found.");
+      }
+
+      const updated = await prisma.familyMembership.update({
+        where: { id: membershipId },
+        data: { role: body.role },
+      });
+
+      await recordActivity({
+        familyId,
+        actorUserId,
+        eventType: "NOTIFICATION_SENT",
+        summary: `Updated ${target.user.displayName}'s family role to ${body.role}.`,
+        metadata: { membershipId, role: body.role },
+      });
+
+      return { membership: updated };
+    }
+  );
 
   app.post("/api/families", async (req, reply) => {
     const body = CreateFamilyInputSchema.parse(req.body);
@@ -164,7 +300,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     }
 
     const family = await prisma.family.create({
-      data: { name: body.name },
+      data: {
+        name: body.name,
+        inviteCode: generateInviteCode(),
+      },
     });
 
     await prisma.familyMembership.create({
@@ -250,6 +389,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     return reply.status(201).send({
       role: "SERVICE_PROVIDER",
+      token: signSessionToken(provider.id, "SERVICE_PROVIDER"),
       provider: sanitizeProvider(provider),
     });
   });
@@ -274,23 +414,25 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     return {
       role: "SERVICE_PROVIDER",
+      token: signSessionToken(provider.id, "SERVICE_PROVIDER"),
       provider: sanitizeProvider(provider),
     };
   });
 
   app.get("/api/provider-portal/me", async (req) => {
-    const providerId = req.headers["x-provider-id"];
-    if (typeof providerId !== "string" || !providerId.trim()) {
-      throw new AppError(401, "PROVIDER_AUTH_REQUIRED", "Provider ID header is required.");
-    }
+    const providerId = await resolveActorProviderId(req);
 
     const provider = await prisma.provider.findUnique({
-      where: { id: providerId.trim() },
+      where: { id: providerId },
       include: {
         tasks: {
           include: {
             request: {
-              include: {
+              select: {
+                id: true,
+                category: true,
+                normalizedSummary: true,
+                status: true,
                 requesterProfile: {
                   select: { displayName: true, relationshipLabel: true },
                 },
@@ -311,14 +453,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
   });
 
   app.patch("/api/provider-portal/me", async (req) => {
-    const providerId = req.headers["x-provider-id"];
-    if (typeof providerId !== "string" || !providerId.trim()) {
-      throw new AppError(401, "PROVIDER_AUTH_REQUIRED", "Provider ID header is required.");
-    }
+    const providerId = await resolveActorProviderId(req);
     const body = UpdateProviderContactSchema.parse(req.body);
 
     const updated = await prisma.provider.update({
-      where: { id: providerId.trim() },
+      where: { id: providerId },
       data: {
         phoneLabel: body.phoneLabel,
         ...(body.addressLabel ? { addressLabel: body.addressLabel } : {}),
@@ -339,24 +478,172 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     return { provider: sanitizeProvider(updated) };
   });
 
-  app.post("/api/provider-portal/tasks/:taskId/confirm", async (req) => {
-    const providerId = req.headers["x-provider-id"];
-    if (typeof providerId !== "string" || !providerId.trim()) {
-      throw new AppError(401, "PROVIDER_AUTH_REQUIRED", "Provider ID header is required.");
+  app.post("/api/provider-portal/tasks/:taskId/respond", async (req) => {
+    const providerId = await resolveActorProviderId(req);
+    const { taskId } = ProviderTaskParamsSchema.parse(req.params);
+    const body = ProviderRespondInputSchema.parse(req.body);
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      include: {
+        request: { include: { requesterProfile: true } },
+        selectedProvider: true,
+      },
+    });
+    if (!task || task.selectedProviderId !== providerId) {
+      throw new AppError(404, "TASK_NOT_FOUND", "Task not found for this provider.");
     }
+
+    if (body.decision === "ACCEPTED") {
+      const updated = await prisma.$transaction(async (tx) => {
+        const nextTask = await tx.coordinationTask.update({
+          where: { id: task.id },
+          data: {
+            providerStatus: "ACCEPTED",
+            providerRespondedAt: new Date(),
+            smsSentAt: task.smsSentAt ?? new Date(),
+            smsConfirmedAt: new Date(),
+            status: "IN_PROGRESS",
+          },
+          include: { selectedProvider: true },
+        });
+        await tx.assistanceRequest.update({
+          where: { id: task.requestId },
+          data: { status: "IN_PROGRESS" },
+        });
+        return nextTask;
+      });
+
+      await recordActivity({
+        familyId: task.request.familyId,
+        requestId: task.requestId,
+        actorUserId: null,
+        eventType: "NOTIFICATION_SENT",
+        summary: `${
+          task.selectedProvider?.name ?? "Service provider"
+        } accepted the request and connected with ${
+          task.request.requesterProfile.displayName
+        }.`,
+        metadata: {
+          channel: "provider-portal-accept",
+          providerId,
+          taskId: task.id,
+        },
+      });
+
+      return { task: updated, reassignedProvider: null };
+    }
+
+    // DECLINED -> automatically exclude this provider and match the next-closest one
+    const prevRejected = Array.isArray(task.rejectedProviderIds)
+      ? (task.rejectedProviderIds as string[])
+      : [];
+    const nextRejected = Array.from(new Set([...prevRejected, providerId]));
+
+    const candidates = await prisma.provider.findMany({
+      where: {
+        id: { notIn: nextRejected },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    const categoryMatch = candidates.filter(
+      (p) => p.category === task.request.category
+    );
+    const pool = categoryMatch.length > 0 ? categoryMatch : candidates;
+
+    if (pool.length === 0) {
+      const updated = await prisma.$transaction(async (tx) => {
+        const nextTask = await tx.coordinationTask.update({
+          where: { id: task.id },
+          data: {
+            providerStatus: "DECLINED",
+            providerRespondedAt: new Date(),
+            rejectedProviderIds: nextRejected,
+            status: "PENDING",
+          },
+        });
+        await tx.assistanceRequest.update({
+          where: { id: task.requestId },
+          data: { status: "NEEDS_REVIEW" },
+        });
+        return nextTask;
+      });
+
+      await recordActivity({
+        familyId: task.request.familyId,
+        requestId: task.requestId,
+        actorUserId: null,
+        eventType: "NOTIFICATION_SENT",
+        summary: `${
+          task.selectedProvider?.name ?? "Provider"
+        } declined and no alternate providers remain. Coordinator review needed.`,
+        metadata: { taskId: task.id, rejectedProviderIds: nextRejected },
+      });
+
+      return { task: updated, reassignedProvider: null };
+    }
+
+    const nextProvider = pool[0];
+    const nextTemplate = buildProviderTemplate({
+      providerName: nextProvider.name,
+      requesterName: task.request.requesterProfile.displayName,
+      summary:
+        task.request.normalizedSummary ?? "Family assistance coordination",
+      timeWindow: task.preferredTimeWindow,
+      needsTransport: task.needsTransport,
+      externalRef: task.externalReference,
+    });
+
+    const updated = await prisma.coordinationTask.update({
+      where: { id: task.id },
+      data: {
+        selectedProviderId: nextProvider.id,
+        providerStatus: "PENDING_ACCEPTANCE",
+        providerRespondedAt: new Date(),
+        rejectedProviderIds: nextRejected,
+        initialTemplate: nextTemplate,
+        smsSentAt: new Date(),
+        smsConfirmedAt: null,
+      },
+      include: { selectedProvider: true },
+    });
+
+    await recordActivity({
+      familyId: task.request.familyId,
+      requestId: task.requestId,
+      actorUserId: null,
+      eventType: "TASK_REASSIGNED",
+      summary: `${
+        task.selectedProvider?.name ?? "Provider"
+      } declined (${body.reason ?? "unavailable"}). Auto-dispatched to next closest match: ${nextProvider.name}.`,
+      metadata: {
+        taskId: task.id,
+        previousProviderId: providerId,
+        nextProviderId: nextProvider.id,
+      },
+    });
+
+    return { task: updated, reassignedProvider: sanitizeProvider(nextProvider) };
+  });
+
+  app.post("/api/provider-portal/tasks/:taskId/confirm", async (req) => {
+    const providerId = await resolveActorProviderId(req);
     const { taskId } = ProviderTaskParamsSchema.parse(req.params);
 
     const task = await prisma.coordinationTask.findUnique({
       where: { id: taskId },
       include: { request: true, selectedProvider: true },
     });
-    if (!task || task.selectedProviderId !== providerId.trim()) {
+    if (!task || task.selectedProviderId !== providerId) {
       throw new AppError(404, "TASK_NOT_FOUND", "Task not found for this provider.");
     }
 
     const updated = await prisma.coordinationTask.update({
       where: { id: task.id },
       data: {
+        providerStatus: "ACCEPTED",
+        providerRespondedAt: new Date(),
         smsSentAt: task.smsSentAt ?? new Date(),
         smsConfirmedAt: new Date(),
         status: task.status === "PENDING" ? "IN_PROGRESS" : task.status,
@@ -373,7 +660,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       } accepted the request and connected with the family.`,
       metadata: {
         channel: "provider-portal-accept",
-        providerId: providerId.trim(),
+        providerId,
         taskId: task.id,
       },
     });

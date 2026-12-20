@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronRight, ShieldCheck } from "lucide-react-native";
+import { ChevronRight, KeyRound, Share2, ShieldCheck } from "lucide-react-native";
 import { apiFetch, usePersona } from "@/lib/api";
 import {
   COLORS,
@@ -33,6 +36,24 @@ interface MemberItem {
   consents: Array<{ id: string; scope: string; status: string }>;
 }
 
+interface MembershipItem {
+  id: string;
+  userId: string;
+  role: "OWNER" | "COORDINATOR" | "CAREGIVER" | "MEMBER";
+  user: {
+    id: string;
+    displayName: string;
+    email: string;
+  };
+}
+
+const ROLE_OPTIONS: Array<"OWNER" | "COORDINATOR" | "CAREGIVER" | "MEMBER"> = [
+  "OWNER",
+  "COORDINATOR",
+  "CAREGIVER",
+  "MEMBER",
+];
+
 function getInitials(name: string): string {
   return name
     .split(" ")
@@ -44,10 +65,16 @@ function getInitials(name: string): string {
 }
 
 export default function FamilyTab() {
-  const { persona, familyId } = usePersona();
+  const { persona, familyId, setFamilyId } = usePersona();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [members, setMembers] = useState<MemberItem[]>([]);
+  const [memberships, setMemberships] = useState<MembershipItem[]>([]);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [familyName, setFamilyName] = useState<string>("Your Family");
+  const [joinCode, setJoinCode] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [roleUpdatingId, setRoleUpdatingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,16 +83,31 @@ export default function FamilyTab() {
     setError(null);
     if (!persona.id || !familyId) {
       setMembers([]);
+      setMemberships([]);
+      setInviteCode(null);
       setLoading(false);
       setRefreshing(false);
       return;
     }
     try {
-      const res = await apiFetch<{ members: MemberItem[] }>(
-        `/api/families/${familyId}/members`,
-        persona.id
-      );
-      setMembers(res.members);
+      const [membersRes, familyRes] = await Promise.all([
+        apiFetch<{ members: MemberItem[] }>(
+          `/api/families/${familyId}/members`,
+          persona.id
+        ),
+        apiFetch<{
+          family: {
+            id: string;
+            name: string;
+            inviteCode?: string | null;
+            memberships?: MembershipItem[];
+          };
+        }>(`/api/families/${familyId}`, persona.id),
+      ]);
+      setMembers(membersRes.members);
+      setFamilyName(familyRes.family.name);
+      setInviteCode(familyRes.family.inviteCode ?? null);
+      setMemberships(familyRes.family.memberships ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load members");
     } finally {
@@ -78,6 +120,72 @@ export default function FamilyTab() {
     setLoading(true);
     void load();
   }, [load]);
+
+  const myMembership = memberships.find((m) => m.userId === persona.id);
+  const isOwner = myMembership?.role === "OWNER";
+
+  const handleShareInvite = async () => {
+    if (!inviteCode) return;
+    safeHaptic();
+    try {
+      await Share.share({
+        message: `Join "${familyName}" on DailyHelpz using invite code: ${inviteCode}`,
+      });
+    } catch {
+      // User cancelled share
+    }
+  };
+
+  const handleJoinByCode = async () => {
+    if (!persona.id || !joinCode.trim()) return;
+    setJoining(true);
+    safeHaptic();
+    try {
+      const res = await apiFetch<{
+        family: { id: string; name: string };
+      }>("/api/families/join", persona.id, {
+        method: "POST",
+        body: JSON.stringify({ inviteCode: joinCode.trim().toUpperCase() }),
+      });
+      setJoinCode("");
+      setFamilyId(res.family.id);
+      Alert.alert("Joined Family", `You are now a member of ${res.family.name}.`);
+    } catch (err) {
+      Alert.alert(
+        "Could Not Join",
+        err instanceof Error ? err.message : "Invalid invite code"
+      );
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleUpdateRole = async (
+    membershipId: string,
+    role: "OWNER" | "COORDINATOR" | "CAREGIVER" | "MEMBER"
+  ) => {
+    if (!persona.id || !familyId) return;
+    setRoleUpdatingId(membershipId);
+    safeHaptic();
+    try {
+      await apiFetch(
+        `/api/families/${familyId}/members/${membershipId}/role`,
+        persona.id,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ role }),
+        }
+      );
+      await load();
+    } catch (err) {
+      Alert.alert(
+        "Role Update Failed",
+        err instanceof Error ? err.message : "Could not update role"
+      );
+    } finally {
+      setRoleUpdatingId(null);
+    }
+  };
 
   const totalActiveConsents = members.reduce(
     (sum, m) => sum + m.consents.filter((c) => c.status === "GRANTED").length,
@@ -116,13 +224,101 @@ export default function FamilyTab() {
             <Text style={styles.summaryBadge}>Consent-first</Text>
           </View>
           <Text style={styles.summaryTitle}>
-            {members.length} care circle member{members.length === 1 ? "" : "s"}
+            {familyName} · {members.length} member
+            {members.length === 1 ? "" : "s"}
           </Text>
           <Text style={styles.summarySub}>
             {totalActiveConsents} active scoped permission
             {totalActiveConsents === 1 ? "" : "s"} across your circle.
           </Text>
+          {inviteCode && (
+            <View style={styles.inviteRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inviteLabel}>FAMILY INVITE CODE</Text>
+                <Text style={styles.inviteCodeText}>{inviteCode}</Text>
+              </View>
+              <Pressable onPress={handleShareInvite} style={styles.shareBtn}>
+                <Share2 size={14} color={COLORS.ink} strokeWidth={ICON_STROKE} />
+                <Text style={styles.shareBtnText}>Share</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
+
+        {persona.id ? (
+          <View style={styles.card}>
+            <View style={styles.rowTop}>
+              <KeyRound size={16} color={COLORS.ink} strokeWidth={ICON_STROKE} />
+              <Text style={styles.name}>Join a Family by Invite Code</Text>
+            </View>
+            <View style={styles.joinRow}>
+              <TextInput
+                value={joinCode}
+                onChangeText={setJoinCode}
+                placeholder="Enter code (e.g. DHZ-482910)"
+                autoCapitalize="characters"
+                style={styles.joinInput}
+              />
+              <Pressable
+                onPress={handleJoinByCode}
+                disabled={joining || !joinCode.trim()}
+                style={[
+                  styles.darkBtn,
+                  (joining || !joinCode.trim()) && { opacity: 0.5 },
+                ]}
+              >
+                <Text style={styles.darkBtnText}>
+                  {joining ? "Joining..." : "Join"}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {isOwner && memberships.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.name}>Owner Access Controls</Text>
+            <Text style={styles.role}>
+              Promote another member to Owner or adjust family permissions.
+            </Text>
+            {memberships.map((ms) => (
+              <View key={ms.id} style={styles.memberRoleRow}>
+                <View style={{ marginBottom: 6 }}>
+                  <Text style={styles.memberRoleName}>
+                    {ms.user.displayName}
+                    {ms.userId === persona.id ? " (You)" : ""}
+                  </Text>
+                  <Text style={styles.contact}>Current: {ms.role}</Text>
+                </View>
+                <View style={styles.roleChipRow}>
+                  {ROLE_OPTIONS.map((r) => {
+                    const active = ms.role === r;
+                    return (
+                      <Pressable
+                        key={r}
+                        disabled={roleUpdatingId === ms.id || active}
+                        onPress={() => handleUpdateRole(ms.id, r)}
+                        style={[
+                          styles.roleChip,
+                          active && styles.roleChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.roleChipText,
+                            active && styles.roleChipTextActive,
+                          ]}
+                        >
+                          {r}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
 
         {loading ? (
           <ActivityIndicator
@@ -310,4 +506,69 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm,
   },
   darkBtnText: { fontSize: 12, fontWeight: "500", color: COLORS.inkOnDark },
+  inviteRow: {
+    marginTop: SPACE.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(250, 249, 246, 0.12)",
+    borderRadius: RADII.md,
+    padding: SPACE.md,
+    gap: SPACE.md,
+  },
+  inviteLabel: {
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.7,
+    color: COLORS.inkOnDarkMuted,
+  },
+  inviteCodeText: {
+    fontSize: 16,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    color: COLORS.inkOnDark,
+    marginTop: 2,
+  },
+  shareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs + 2,
+  },
+  shareBtnText: { fontSize: 12, fontWeight: "600", color: COLORS.ink },
+  joinRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  joinInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs + 2,
+    fontSize: 13,
+    color: COLORS.ink,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  memberRoleRow: {
+    paddingTop: SPACE.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  memberRoleName: { fontSize: 13, fontWeight: "600", color: COLORS.ink },
+  roleChipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  roleChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  roleChipActive: {
+    backgroundColor: COLORS.surfaceDark,
+    borderColor: COLORS.surfaceDark,
+  },
+  roleChipText: { fontSize: 10, fontWeight: "600", color: COLORS.inkSecondary },
+  roleChipTextActive: { color: COLORS.inkOnDark },
 });

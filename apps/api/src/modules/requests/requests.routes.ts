@@ -10,6 +10,7 @@ import {
 import type { Prisma } from "@prisma/client";
 import { AppError } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
+import { decryptField, encryptField } from "../../lib/crypto.js";
 import {
   assertFamilyMember,
   resolveActorUserId,
@@ -48,7 +49,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
         familyId: body.familyId,
         requesterProfileId: body.requesterProfileId,
         category: body.category ?? "GENERAL_ASSISTANCE",
-        originalMessage: body.originalMessage,
+        originalMessage: encryptField(body.originalMessage) ?? body.originalMessage,
         status: "SUBMITTED",
       },
       include: {
@@ -165,6 +166,12 @@ export async function registerRequestRoutes(app: FastifyInstance) {
     return {
       request: {
         ...request,
+        originalMessage:
+          decryptField(request.originalMessage) ?? request.originalMessage,
+        comments: request.comments.map((c) => ({
+          ...c,
+          body: decryptField(c.body) ?? c.body,
+        })),
         requesterProfile: {
           ...request.requesterProfile,
           preferredTimeWindow: canReadNotes
@@ -206,9 +213,11 @@ export async function registerRequestRoutes(app: FastifyInstance) {
     );
     const canReadNotes = hasActiveScope(activeGrants, "ASSISTANCE_NOTES");
 
+    const decryptedMessage =
+      decryptField(request.originalMessage) ?? request.originalMessage;
     const effectiveMessage = body.clarificationNote
-      ? `${request.originalMessage}\nClarification: ${body.clarificationNote}`
-      : request.originalMessage;
+      ? `${decryptedMessage}\nClarification: ${body.clarificationNote}`
+      : decryptedMessage;
 
     const rawPlan = await aiAdapter.generatePlan({
       originalMessage: effectiveMessage,
@@ -219,7 +228,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
       requesterName: request.requesterProfile.displayName,
       preferredContactMethod: request.requesterProfile.preferredContactMethod,
       consentedAssistanceNotes: canReadNotes
-        ? request.requesterProfile.assistanceNotes
+        ? decryptField(request.requesterProfile.assistanceNotes)
         : null,
       availableConsentScopes: activeGrants.map((g) => g.scope),
     });
@@ -360,7 +369,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
         data: {
           requestId: request.id,
           authorUserId: actorUserId,
-          body: body.body,
+          body: encryptField(body.body) ?? body.body,
         },
         include: {
           author: { select: { id: true, displayName: true } },

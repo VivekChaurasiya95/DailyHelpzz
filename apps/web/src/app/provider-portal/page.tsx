@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Save, Wrench } from "lucide-react";
+import { CheckCircle2, Save, Wrench, XCircle } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
 
@@ -18,10 +18,13 @@ interface ProviderPortalData {
   tasks: Array<{
     id: string;
     status: string;
+    providerStatus?: string | null;
+    initialTemplate?: string | null;
+    providerDistanceKm?: number | null;
     preferredTimeWindow: string | null;
     smsConfirmedAt: string | null;
     request: {
-      originalMessage: string;
+      originalMessage?: string;
       normalizedSummary: string | null;
       requesterProfile: { displayName: string; relationshipLabel: string };
     };
@@ -49,7 +52,12 @@ export default function ProviderPortalPage() {
     setError(null);
     try {
       const res = await fetch(`${API_BASE_URL}/api/provider-portal/me`, {
-        headers: { "x-provider-id": providerSession.id },
+        headers: {
+          "x-provider-id": providerSession.id,
+          ...(providerSession.token
+            ? { Authorization: `Bearer ${providerSession.token}` }
+            : {}),
+        },
       });
       const json = await res.json();
       if (!res.ok) {
@@ -83,6 +91,9 @@ export default function ProviderPortalPage() {
         headers: {
           "Content-Type": "application/json",
           "x-provider-id": providerSession.id,
+          ...(providerSession.token
+            ? { Authorization: `Bearer ${providerSession.token}` }
+            : {}),
         },
         body: JSON.stringify({
           phoneLabel: phoneLabel.trim(),
@@ -101,27 +112,50 @@ export default function ProviderPortalPage() {
     }
   };
 
-  const handleAcceptTask = async (taskId: string) => {
+  const handleRespondTask = async (
+    taskId: string,
+    decision: "ACCEPTED" | "DECLINED"
+  ) => {
     if (!providerSession) return;
-    await fetch(`${API_BASE_URL}/api/provider-portal/tasks/${taskId}/confirm`, {
-      method: "POST",
-      headers: { "x-provider-id": providerSession.id },
-    });
+    const res = await fetch(
+      `${API_BASE_URL}/api/provider-portal/tasks/${taskId}/respond`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-provider-id": providerSession.id,
+          ...(providerSession.token
+            ? { Authorization: `Bearer ${providerSession.token}` }
+            : {}),
+        },
+        body: JSON.stringify({ decision }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (decision === "DECLINED") {
+      setMsg(
+        data?.fallbackProvider
+          ? `Declined. Re-routed automatically to ${data.fallbackProvider.name}.`
+          : "Declined. Marked for family review."
+      );
+    } else {
+      setMsg("Accepted & connected with the family.");
+    }
     await load();
   };
 
   if (!providerSession) {
     return (
       <div className="max-w-md mx-auto rounded-2xl bg-white border border-[#e4dfd5] p-6 text-center space-y-3">
-        <Wrench className="w-6 h-6 text-[#1b6b52] mx-auto" />
+        <Wrench className="w-6 h-6 text-[#1C1B19] mx-auto" />
         <h1 className="text-lg font-semibold">Service Provider Portal</h1>
-        <p className="text-sm text-[#55625d]">
+        <p className="text-sm text-[#57554F]">
           Sign in as a Service Provider to accept incoming family requests and
           manage availability.
         </p>
         <Link
           href="/auth"
-          className="inline-block rounded-xl bg-[#1b6b52] px-4 py-2 text-sm font-medium text-white"
+          className="inline-block rounded-xl bg-[#1C1B19] px-4 py-2 text-sm font-medium text-[#FAF9F6]"
         >
           Sign in as Provider
         </Link>
@@ -193,12 +227,12 @@ export default function ProviderPortalPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1B19] px-4 py-2 text-xs font-medium text-[#FAF9F6]"
             >
               <Save className="w-3.5 h-3.5" />
               {saving ? "Saving..." : "Save details"}
             </button>
-            {msg && <span className="text-xs text-[#1b6b52]">{msg}</span>}
+            {msg && <span className="text-xs text-[#26523D]">{msg}</span>}
             {error && <span className="text-xs text-rose-800">{error}</span>}
           </div>
         </form>
@@ -225,20 +259,37 @@ export default function ProviderPortalPage() {
                     For {t.request.requesterProfile.displayName} (
                     {t.request.requesterProfile.relationshipLabel})
                     {t.preferredTimeWindow ? ` · ${t.preferredTimeWindow}` : ""}
+                    {t.providerDistanceKm != null
+                      ? ` · ${t.providerDistanceKm} km away`
+                      : ""}
                   </p>
+                  {t.initialTemplate && (
+                    <p className="text-xs bg-[#faf8f5] border border-[#e4dfd5] rounded-lg p-2 text-[#55625d]">
+                      {t.initialTemplate}
+                    </p>
+                  )}
                 </div>
-                {t.smsConfirmedAt ? (
+                {t.smsConfirmedAt || t.providerStatus === "ACCEPTED" ? (
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 bg-emerald-100 px-3 py-1 rounded-full">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Accepted &amp; Connected
                   </span>
                 ) : (
-                  <button
-                    onClick={() => handleAcceptTask(t.id)}
-                    className="rounded-xl bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white hover:bg-[#14533f]"
-                  >
-                    Accept &amp; Connect
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleRespondTask(t.id, "ACCEPTED")}
+                      className="rounded-xl bg-[#1C1B19] px-4 py-2 text-xs font-medium text-[#FAF9F6] hover:bg-[#121110]"
+                    >
+                      Accept &amp; Connect
+                    </button>
+                    <button
+                      onClick={() => handleRespondTask(t.id, "DECLINED")}
+                      className="inline-flex items-center gap-1 rounded-xl bg-rose-100 px-3 py-2 text-xs font-medium text-rose-900 hover:bg-rose-200"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Reject
+                    </button>
+                  </div>
                 )}
               </div>
             ))}

@@ -8,6 +8,8 @@ export const ApiEnvSchema = z.object({
   AI_PROVIDER: z.enum(["fallback", "gemini", "openai"]).default("fallback"),
   AI_API_KEY: z.string().optional().default(""),
   AI_MODEL: z.string().optional().default(""),
+  AUTH_SECRET: z.string().optional().default(""),
+  ENCRYPTION_KEY: z.string().optional().default(""),
 });
 
 export type ApiEnv = z.infer<typeof ApiEnvSchema>;

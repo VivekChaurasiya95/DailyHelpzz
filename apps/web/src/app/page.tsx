@@ -66,11 +66,11 @@ const SCOPE_SHORT_LABELS: Record<string, string> = {
 };
 
 const STATUS_STYLES: Record<string, string> = {
-  SUBMITTED: "bg-slate-100 text-slate-700",
-  AWAITING_APPROVAL: "bg-amber-100 text-amber-900",
-  IN_PROGRESS: "bg-blue-100 text-blue-900",
-  COMPLETED: "bg-emerald-100 text-emerald-900",
-  REJECTED: "bg-rose-100 text-rose-900",
+  SUBMITTED: "bg-[#F1F0EC] text-[#43413C]",
+  AWAITING_APPROVAL: "bg-[#F7F1E3] text-[#7B5B18]",
+  IN_PROGRESS: "bg-[#EEF2F7] text-[#354B6E]",
+  COMPLETED: "bg-[#ECF3EE] text-[#26523D]",
+  REJECTED: "bg-[#F6ECEE] text-[#7F303D]",
 };
 
 export default function FamilyHomePage() {
@@ -144,20 +144,20 @@ export default function FamilyHomePage() {
 
   return (
     <div className="space-y-6">
-      {/* Greeting & Primary CTA */}
-      <section className="rounded-2xl bg-white border border-[#e4dfd5] p-6 shadow-xs space-y-5">
+      {/* Dark Hero Care-Circle Card (matching Mobile Home) */}
+      <section className="rounded-3xl bg-[#1C1B19] text-[#FAF9F6] p-6 shadow-sm space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1b6b52] bg-[#eaf4f0] px-2.5 py-1 rounded-full">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FAF9F6] bg-white/10 px-2.5 py-1 rounded-full">
               <ShieldCheck className="w-3.5 h-3.5" />
               Consent-first coordination
             </span>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+            <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-[#FAF9F6]">
               {data.name}
             </h1>
-            <p className="text-sm text-[#55625d] mt-1">
+            <p className="text-sm text-[#A8A49C] mt-1">
               Signed in as{" "}
-              <strong className="text-[#1c2421]">{persona.name}</strong> (
+              <strong className="text-[#FAF9F6]">{persona.name}</strong> (
               {persona.roleLabel}).{" "}
               <span>{PERSONA_HINTS[persona.id] ?? ""}</span>
             </p>
@@ -165,25 +165,25 @@ export default function FamilyHomePage() {
 
           <Link
             href="/requests/new"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1b6b52] px-5 py-3 text-sm font-medium text-white hover:bg-[#14533f] transition-colors shadow-sm"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FAF9F6] px-5 py-3 text-sm font-semibold text-[#1A1917] hover:bg-[#F3F2EE] transition-colors shadow-xs"
           >
             <PlusCircle className="w-4 h-4" />
             Request assistance
           </Link>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[#f0ece3]">
-          <div className="rounded-xl bg-[#faf8f5] px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-[#55625d]">Care Circle</p>
-            <p className="text-lg font-semibold text-[#1c2421]">
+        <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/10">
+          <div className="rounded-2xl bg-[#2A2926] px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-[#A8A49C]">Care Circle</p>
+            <p className="text-lg font-semibold text-[#FAF9F6] tabular-nums">
               {data.profiles.length}
             </p>
           </div>
-          <div className="rounded-xl bg-[#faf8f5] px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-[#55625d]">
+          <div className="rounded-2xl bg-[#2A2926] px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-[#A8A49C]">
               Open Requests
             </p>
-            <p className="text-lg font-semibold text-[#1c2421]">
+            <p className="text-lg font-semibold text-[#FAF9F6] tabular-nums">
               {
                 data.requests.filter(
                   (r) => !["COMPLETED", "CANCELLED", "REJECTED"].includes(r.status)
@@ -191,11 +191,11 @@ export default function FamilyHomePage() {
               }
             </p>
           </div>
-          <div className="rounded-xl bg-[#faf8f5] px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-[#55625d]">
+          <div className="rounded-2xl bg-[#2A2926] px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-[#A8A49C]">
               Active Tasks
             </p>
-            <p className="text-lg font-semibold text-[#1c2421]">
+            <p className="text-lg font-semibold text-[#FAF9F6] tabular-nums">
               {
                 data.requests
                   .flatMap((r) => r.tasks ?? [])
@@ -208,14 +208,14 @@ export default function FamilyHomePage() {
         </div>
       </section>
 
-      {/* Needs Your Approval Callout (Medisafe / Connected Caregiver inspired) */}
+      {/* Needs Your Approval Callout */}
       {data.requests.some((r) => r.status === "AWAITING_APPROVAL") && (
-        <section className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <section className="rounded-2xl bg-[#F7F1E3] border border-[#E8DCC2] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#7B5B18]">
               Needs Your Approval
             </p>
-            <p className="text-sm font-medium text-amber-950 mt-0.5">
+            <p className="text-sm font-medium text-[#1A1917] mt-0.5">
               {
                 data.requests.filter((r) => r.status === "AWAITING_APPROVAL")
                   .length
@@ -228,7 +228,7 @@ export default function FamilyHomePage() {
             href={`/requests/${
               data.requests.find((r) => r.status === "AWAITING_APPROVAL")!.id
             }`}
-            className="shrink-0 rounded-xl bg-amber-900 px-4 py-2 text-xs font-medium text-white hover:bg-amber-950"
+            className="shrink-0 rounded-xl bg-[#1C1B19] px-4 py-2 text-xs font-medium text-[#FAF9F6] hover:bg-[#121110]"
           >
             Review &amp; approve →
           </Link>
@@ -278,14 +278,14 @@ export default function FamilyHomePage() {
                     <button
                       onClick={() => handleTaskAction(task.id, "claim")}
                       disabled={taskBusyId === task.id}
-                      className="rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-3 py-1.5 text-xs font-medium text-[#1c2421] hover:border-[#1b6b52] disabled:opacity-60"
+                      className="rounded-xl border border-[#D6D4CE] bg-[#F5F4F0] px-3 py-1.5 text-xs font-medium text-[#1A1917] hover:border-[#1C1B19] disabled:opacity-60"
                     >
                       Claim as {persona.name.split(" ")[0]}
                     </button>
                     <button
                       onClick={() => handleTaskAction(task.id, "complete")}
                       disabled={taskBusyId === task.id}
-                      className="rounded-lg bg-[#1b6b52] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#14533f] disabled:opacity-60"
+                      className="rounded-xl bg-[#1C1B19] px-3 py-1.5 text-xs font-medium text-[#FAF9F6] hover:bg-[#121110] disabled:opacity-60"
                     >
                       Mark completed
                     </button>
@@ -306,14 +306,14 @@ export default function FamilyHomePage() {
           "TASK_COMPLETED",
         ].includes(ev.eventType)
       ) && (
-        <section className="rounded-2xl bg-[#f7fbf9] border border-[#d6ebe2] p-4 space-y-2">
+        <section className="rounded-2xl bg-[#F5F4F0] border border-[#E2E0DA] p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-[#1b6b52]">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-[#1A1917]">
               Latest Family Updates
             </h2>
             <Link
               href="/activity"
-              className="text-xs font-medium text-[#1b6b52] hover:underline"
+              className="text-xs font-medium text-[#1A1917] hover:underline"
             >
               All updates
             </Link>
@@ -345,12 +345,12 @@ export default function FamilyHomePage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#1b6b52]" />
+            <Users className="w-4 h-4 text-[#1A1917]" />
             Family members &amp; shared context
           </h2>
           <Link
             href="/family"
-            className="text-xs font-medium text-[#1b6b52] hover:underline"
+            className="text-xs font-medium text-[#1A1917] hover:underline"
           >
             Manage permissions
           </Link>
@@ -361,7 +361,7 @@ export default function FamilyHomePage() {
             <Link
               key={member.id}
               href={`/family/${member.id}`}
-              className="rounded-xl bg-white border border-[#e4dfd5] p-4 hover:border-[#1b6b52] transition-colors flex flex-col justify-between gap-3"
+              className="rounded-2xl bg-white border border-[#E9E8E4] p-4 hover:border-[#1C1B19] transition-colors flex flex-col justify-between gap-3"
             >
               <div>
                 <div className="font-medium text-[#1c2421]">
