@@ -20,6 +20,8 @@ interface ProviderPortalData {
   serviceTag: string;
   phoneLabel: string;
   addressLabel: string;
+  latitude: number | null;
+  longitude: number | null;
   serviceArea: string | null;
   operatingHours: string | null;
   hourlyRateLabel: string | null;
@@ -47,6 +49,7 @@ export default function ProviderPortalScreen() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const [phoneLabel, setPhoneLabel] = useState("");
+  const [addressLabel, setAddressLabel] = useState("");
   const [serviceArea, setServiceArea] = useState("");
   const [operatingHours, setOperatingHours] = useState("");
   const [hourlyRateLabel, setHourlyRateLabel] = useState("");
@@ -64,6 +67,7 @@ export default function ProviderPortalScreen() {
       if (res.ok && json.provider) {
         setProvider(json.provider);
         setPhoneLabel(json.provider.phoneLabel ?? "");
+        setAddressLabel(json.provider.addressLabel ?? "");
         setServiceArea(json.provider.serviceArea ?? "");
         setOperatingHours(json.provider.operatingHours ?? "");
         setHourlyRateLabel(json.provider.hourlyRateLabel ?? "");
@@ -83,7 +87,7 @@ export default function ProviderPortalScreen() {
     setSaving(true);
     setMsg(null);
     try {
-      await fetch(`${API_BASE_URL}/api/provider-portal/me`, {
+      const response = await fetch(`${API_BASE_URL}/api/provider-portal/me`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -91,13 +95,20 @@ export default function ProviderPortalScreen() {
         },
         body: JSON.stringify({
           phoneLabel: phoneLabel.trim(),
+          ...(addressLabel.trim() !== provider?.addressLabel ? { addressLabel: addressLabel.trim() } : {}),
           serviceArea: serviceArea.trim(),
           operatingHours: operatingHours.trim(),
           hourlyRateLabel: hourlyRateLabel.trim(),
         }),
       });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error?.message ?? "Could not update provider profile.");
+      }
       setMsg("Provider profile updated.");
       await load();
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : "Could not update provider profile.");
     } finally {
       setSaving(false);
     }
@@ -196,6 +207,16 @@ export default function ProviderPortalScreen() {
           onChangeText={setPhoneLabel}
           style={styles.input}
         />
+        <Text style={styles.label}>Service Address</Text>
+        <TextInput
+          value={addressLabel}
+          onChangeText={setAddressLabel}
+          placeholder="Landmark, city, state"
+          style={styles.input}
+        />
+        {provider.latitude == null || provider.longitude == null ? (
+          <Text style={styles.sub}>Map location needs verification. Edit the address and save to place your pin.</Text>
+        ) : null}
         <Text style={styles.label}>Service Area</Text>
         <TextInput
           value={serviceArea}

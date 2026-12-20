@@ -8,7 +8,7 @@ import {
   type ConsentScope,
 } from "@dailyhelpz/contracts";
 import type { Prisma } from "@prisma/client";
-import { AppError } from "@dailyhelpz/shared";
+import { AppError, isLegacyDelhiFallback } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 import { decryptField, encryptField } from "../../lib/crypto.js";
 import {
@@ -24,6 +24,10 @@ import { createAiPlanAdapter } from "../orchestration/ai-adapter.js";
 import { evaluatePlanPolicy } from "../orchestration/policy.js";
 
 const RequestParamsSchema = z.object({ requestId: z.string().min(1) });
+const LocationQuerySchema = z.object({
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+}).refine((value) => (value.lat == null) === (value.lng == null), "Both lat and lng are required together.");
 
 export async function registerRequestRoutes(app: FastifyInstance) {
   const aiAdapter = createAiPlanAdapter();
@@ -73,6 +77,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
 
   app.get("/api/assistance-requests/:requestId", async (req) => {
     const { requestId } = RequestParamsSchema.parse(req.params);
+    const origin = LocationQuerySchema.parse(req.query);
     const actorUserId = await resolveActorUserId(req);
 
     const request = await prisma.assistanceRequest.findUnique({
@@ -129,9 +134,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
       orderBy: { name: "asc" },
     });
 
-    // Compute approximate distance from local center (km) and sort nearest-first
-    const refLat = 28.6139;
-    const refLon = 77.209;
+    // Only report distance when the caller supplies an actual origin.
     const toRad = (deg: number) => (deg * Math.PI) / 180;
     const calcKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
       const R = 6371;
@@ -145,12 +148,15 @@ export async function registerRequestRoutes(app: FastifyInstance) {
 
     const enrichedProviders = providers
       .map((p) => {
+        const invalid = isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel);
         const distanceKm =
-          p.latitude != null && p.longitude != null
-            ? calcKm(refLat, refLon, p.latitude, p.longitude)
+          origin.lat != null && origin.lng != null && !invalid && p.latitude != null && p.longitude != null
+            ? calcKm(origin.lat, origin.lng, p.latitude, p.longitude)
             : null;
         return {
           ...p,
+          latitude: invalid ? null : p.latitude,
+          longitude: invalid ? null : p.longitude,
           distanceKm,
           isDistant: distanceKm != null ? distanceKm > 2.5 : false,
         };
@@ -166,6 +172,12 @@ export async function registerRequestRoutes(app: FastifyInstance) {
     return {
       request: {
         ...request,
+        tasks: request.tasks.map((task) => {
+          const provider = task.selectedProvider;
+          return provider && (provider.latitude == null || provider.longitude == null || isLegacyDelhiFallback(provider.latitude, provider.longitude, provider.addressLabel))
+            ? { ...task, selectedProvider: { ...provider, latitude: null, longitude: null }, providerDistanceKm: null }
+            : task;
+        }),
         originalMessage:
           decryptField(request.originalMessage) ?? request.originalMessage,
         comments: request.comments.map((c) => ({

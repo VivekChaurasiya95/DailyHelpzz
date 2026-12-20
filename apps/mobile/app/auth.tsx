@@ -46,7 +46,7 @@ export default function AuthScreen() {
   const [phoneLabel, setPhoneLabel] = useState("");
   const [selectedServiceIdx, setSelectedServiceIdx] = useState(0);
   const [addressLabel, setAddressLabel] = useState("");
-  const [serviceArea, setServiceArea] = useState("Sector 10 - 18 (5 km radius)");
+  const [serviceArea, setServiceArea] = useState("");
   const [operatingHours, setOperatingHours] = useState("8:00 AM - 8:00 PM");
   const [hourlyRateLabel, setHourlyRateLabel] = useState("Standard visit fee Rs. 300");
   const [bio, setBio] = useState(
@@ -400,7 +400,7 @@ export default function AuthScreen() {
             <TextInput
               value={serviceArea}
               onChangeText={setServiceArea}
-              placeholder="e.g., Sector 10 - 18 (5 km radius)"
+              placeholder="e.g., Gwalior (5 km radius)"
               style={styles.input}
             />
 

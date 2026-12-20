@@ -28,6 +28,36 @@ function isValidCoord(lat: unknown, lng: unknown): boolean {
   );
 }
 
+/** Old signup and GPS fallbacks wrote these coordinates for non-Delhi places. */
+export function isLegacyDelhiFallback(
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+  address: string
+): boolean {
+  const isPlaceholder =
+    (lat === 28.6145 && lng === 77.21) ||
+    (lat === 28.6139 && lng === 77.209);
+  return isPlaceholder && !/\bdelhi\b|\baiims\b|\bconnaught\b/i.test(address);
+}
+
+function matchesAddress(query: string, result: string): boolean {
+  const parts = query.toLowerCase().split(",").map((part) => part.trim()).filter(Boolean);
+  const normalized = result.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const first = parts[0]?.replace(/[^a-z0-9]/g, "") ?? "";
+  if (!first || !normalized.includes(first)) {
+    const meaningful = (parts[0] ?? "")
+      .split(/[^a-z0-9]+/)
+      .filter((token) => token.length >= 4 && !["road", "street", "sector", "near"].includes(token));
+    if (!meaningful.length || !meaningful.every((token) => normalized.includes(token))) return false;
+  }
+  // A city supplied by the user must also appear in the result.
+  if (parts.length > 1) {
+    const city = parts[1].replace(/[^a-z0-9]/g, "");
+    if (city.length >= 4 && !normalized.includes(city)) return false;
+  }
+  return true;
+}
+
 /**
  * Resolve a free-text address/city/area into lat/lng coordinates using Ola Maps
  * Geocoding API first, with OpenStreetMap Nominatim as a no-key fallback.
@@ -86,7 +116,8 @@ export async function geocodeLocationText(
           .filter((t) => t.length >= 3);
         const scored = results
           .filter((r) =>
-            isValidCoord(r.geometry?.location?.lat, r.geometry?.location?.lng)
+            isValidCoord(r.geometry?.location?.lat, r.geometry?.location?.lng) &&
+            matchesAddress(query, r.formatted_address ?? "")
           )
           .map((r) => {
             const addr = (r.formatted_address ?? "").toLowerCase();
@@ -114,7 +145,7 @@ export async function geocodeLocationText(
   try {
     const isNode = typeof (globalThis as { window?: unknown }).window === "undefined";
     const res = await fetchWithTimeout(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+      `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`,
       isNode ? { "User-Agent": "DailyHelpz/1.0" } : undefined
     );
     if (res.ok) {
@@ -123,7 +154,7 @@ export async function geocodeLocationText(
         lon?: string;
         display_name?: string;
       }>;
-      const first = rows[0];
+      const first = rows.find((row) => matchesAddress(query, row.display_name ?? ""));
       const lat = first?.lat ? Number(first.lat) : NaN;
       const lng = first?.lon ? Number(first.lon) : NaN;
       if (isValidCoord(lat, lng)) {
@@ -160,9 +191,7 @@ export function createOlaMapHtml({
   if (location && isValidCoord(location.lat, location.lng)) {
     const userLabel =
       location.label?.trim() ||
-      (location.source === "demo-house-fallback"
-        ? "Demo home (GPS unavailable)"
-        : "Your location");
+      "Your location";
     markers.push({
       name: userLabel,
       lat: location.lat,
@@ -197,7 +226,8 @@ const data=${data};
 const status=document.getElementById('status'), message=document.getElementById('message'), retry=document.getElementById('retry');
 retry.onclick=()=>location.reload();
 function fail(){status.hidden=false;message.textContent='Map unavailable. Check your connection and try again.';retry.hidden=false;}
-if(!data.apiKey){message.textContent='Map is not configured yet.';}
+if(!data.markers.length){message.textContent='No location available. Enter an address or allow location access.';}
+else if(!data.apiKey){message.textContent='Map is not configured yet.';}
 else {
 const timer=setTimeout(fail,20000);
 const script=document.createElement('script');
@@ -205,7 +235,7 @@ script.src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
 script.onerror=()=>{clearTimeout(timer);fail();};
 script.onload=()=>{try{
 const map=new maplibregl.Map({container:'map',style:'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json',
-center:data.markers.length?[data.markers[0].lng,data.markers[0].lat]:[77.209,28.6139],zoom:13,
+center:[data.markers[0].lng,data.markers[0].lat],zoom:13,
 attributionControl:false,
 transformRequest:(url)=>{try{const target=new URL(url);if(target.protocol==='https:' && (target.hostname==='api.olamaps.io' || target.hostname.endsWith('.olamaps.io'))){target.searchParams.set('api_key',data.apiKey);}return {url:target.toString()};}catch{return {url};}}});
 map.addControl(new maplibregl.NavigationControl(),'top-right');

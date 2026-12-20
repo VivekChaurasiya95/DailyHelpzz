@@ -23,7 +23,7 @@ import {
   openDeviceDialer,
   sendDeviceSms,
 } from "@/lib/comms";
-import { geocodeLocationText } from "@dailyhelpz/shared";
+import { geocodeLocationText, isLegacyDelhiFallback } from "@dailyhelpz/shared";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic } from "@/components/PremiumUI";
 import OlaMap from "@/components/OlaMap";
@@ -64,30 +64,11 @@ export default function NearbyServicesTab() {
         `/api/providers/nearby?lat=${targetCoords.lat}&lng=${targetCoords.lng}`,
         persona.id
       );
-      const olaKey = process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
-      const resolvedProviders = await Promise.all(
-        res.providers.map(async (p) => {
-          const isLegacyDelhiDefault =
-            (p.latitude === 28.6145 && p.longitude === 77.21) ||
-            (p.latitude === 28.6139 && p.longitude === 77.209);
-          const looksLikeDelhi = /delhi|aiims|connaught/i.test(
-            p.addressLabel ?? ""
-          );
-          if (
-            p.addressLabel &&
-            (p.latitude == null ||
-              p.longitude == null ||
-              (isLegacyDelhiDefault && !looksLikeDelhi))
-          ) {
-            const geo = await geocodeLocationText(p.addressLabel, olaKey);
-            if (geo) {
-              return { ...p, latitude: geo.lat, longitude: geo.lng };
-            }
-          }
-          return p;
-        })
-      );
-      setProviders(resolvedProviders);
+      setProviders(res.providers.map((p) =>
+        isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel)
+          ? { ...p, latitude: null, longitude: null, distanceKm: null }
+          : p
+      ));
     },
     [persona.id]
   );
@@ -101,6 +82,8 @@ export default function NearbyServicesTab() {
       setCoords(gps);
       await fetchProvidersForCoords(gps);
     } catch (error) {
+      setCoords(null);
+      setProviders([]);
       setStatusMsg(
         error instanceof Error
           ? error.message
@@ -195,17 +178,15 @@ export default function NearbyServicesTab() {
           <Text style={styles.gpsTitle} numberOfLines={1}>
             {coords?.label
               ? coords.label
-              : coords
+            : coords
                 ? `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`
-                : "Locating..."}
+                : loading ? "Locating..." : "Enter a location"}
           </Text>
         </View>
         <Text style={styles.gpsSub}>
           {coords?.source === "entered-location"
             ? "Entered location"
-            : coords?.source === "demo-house-fallback"
-              ? "Using demo home location"
-              : "Device GPS location"}
+            : coords ? "Device GPS location" : "Location unavailable"}
           {coords ? ` · ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}` : ""}
         </Text>
         <View style={styles.locationSearchRow}>
@@ -263,6 +244,9 @@ export default function NearbyServicesTab() {
 
             <Text style={styles.name}>{p.name}</Text>
             <Text style={styles.meta}>{p.addressLabel}</Text>
+            {p.latitude == null || p.longitude == null ? (
+              <Text style={styles.meta}>Map location needs verification</Text>
+            ) : null}
             <Text style={styles.avail}>{p.availabilityLabel}</Text>
 
             {editingId === p.id ? (

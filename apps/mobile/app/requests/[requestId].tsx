@@ -682,7 +682,7 @@ export default function RequestDetailScreen() {
                   disabled={busy}
                   onPress={() =>
                     runAction(async () => {
-                      const gps = await getCurrentGpsCoords();
+                      const gps = await getCurrentGpsCoords().catch(() => null);
                       return apiFetch(`/api/plans/${plan.id}/approve`, persona.id, {
                         method: "POST",
                         body: JSON.stringify({
@@ -691,8 +691,8 @@ export default function RequestDetailScreen() {
                               ? selectedProviderId
                               : undefined,
                           autoMatchNearest: !(showProviders && selectedProviderId),
-                          latitude: gps.lat,
-                          longitude: gps.lng,
+                          latitude: gps?.lat,
+                          longitude: gps?.lng,
                           preferredTimeWindow,
                           needsTransport,
                           shareSummaryWithProvider,
@@ -911,13 +911,17 @@ export default function RequestDetailScreen() {
                         <TouchableOpacity
                           onPress={async () => {
                             safeHaptic();
-                            const origin = await getCurrentGpsCoords();
-                            setRouteOrigin(origin);
-                            setRouteModalProvider({
-                              name: t.selectedProvider!.name,
-                              latitude: t.selectedProvider!.latitude!,
-                              longitude: t.selectedProvider!.longitude!,
-                            });
+                            try {
+                              const origin = await getCurrentGpsCoords();
+                              setRouteOrigin(origin);
+                              setRouteModalProvider({
+                                name: t.selectedProvider!.name,
+                                latitude: t.selectedProvider!.latitude!,
+                                longitude: t.selectedProvider!.longitude!,
+                              });
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "Location unavailable.");
+                            }
                           }}
                           style={styles.secondaryBtn}
                         >

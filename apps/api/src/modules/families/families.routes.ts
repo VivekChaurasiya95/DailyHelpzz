@@ -11,7 +11,7 @@ import {
   hasActiveNotesConsent,
   sanitizeCareContext,
 } from "../consent/consent.service.js";
-import { AppError, geocodeLocationText } from "@dailyhelpz/shared";
+import { AppError, geocodeLocationText, isLegacyDelhiFallback } from "@dailyhelpz/shared";
 import { decryptField } from "../../lib/crypto.js";
 
 const FamilyParamsSchema = z.object({
@@ -191,20 +191,25 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
       },
       orderBy: { name: "asc" },
     });
-    return { providers };
+    return { providers: providers.map((p) => isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel) ? { ...p, latitude: null, longitude: null } : p) };
   });
 
   app.get("/api/providers/nearby", async (req) => {
     const { lat, lng } = NearbyQuerySchema.parse(req.query);
     const providers = await prisma.provider.findMany();
     const withDistance = providers
-      .map((p) => ({
-        ...p,
-        distanceKm:
-          p.latitude != null && p.longitude != null
-            ? haversineKm(lat, lng, p.latitude, p.longitude)
-            : null,
-      }))
+      .map((p) => {
+        const invalid = isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel);
+        return {
+          ...p,
+          latitude: invalid ? null : p.latitude,
+          longitude: invalid ? null : p.longitude,
+          distanceKm:
+            !invalid && p.latitude != null && p.longitude != null
+              ? haversineKm(lat, lng, p.latitude, p.longitude)
+              : null,
+        };
+      })
       .sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
 
     return { origin: { lat, lng }, providers: withDistance };
@@ -218,13 +223,18 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
 
     const providers = await prisma.provider.findMany();
     const withDistance = providers
-      .map((p) => ({
-        ...p,
-        distanceKm:
-          p.latitude != null && p.longitude != null
-            ? haversineKm(lat, lng, p.latitude, p.longitude)
-            : null,
-      }))
+      .map((p) => {
+        const invalid = isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel);
+        return {
+          ...p,
+          latitude: invalid ? null : p.latitude,
+          longitude: invalid ? null : p.longitude,
+          distanceKm:
+            !invalid && p.latitude != null && p.longitude != null
+              ? haversineKm(lat, lng, p.latitude, p.longitude)
+              : null,
+        };
+      })
       .sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
 
     return { origin: { lat, lng }, providers: withDistance };
@@ -242,6 +252,9 @@ export async function registerFamilyRoutes(app: FastifyInstance) {
         process.env.OLA_MAPS_API_KEY ??
         process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
       geocoded = await geocodeLocationText(body.addressLabel, olaApiKey);
+      if (!geocoded) {
+        throw new AppError(422, "ADDRESS_NOT_FOUND", "Could not place this service address on the map. Add a landmark, city, and state, then try again.");
+      }
     }
 
     const provider = await prisma.provider.update({

@@ -11,7 +11,7 @@ import {
   UpdateProviderContactSchema,
   UserSignupInputSchema,
 } from "@dailyhelpz/contracts";
-import { AppError, geocodeLocationText } from "@dailyhelpz/shared";
+import { AppError, geocodeLocationText, isLegacyDelhiFallback } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 import { signSessionToken } from "../../lib/crypto.js";
 import {
@@ -59,9 +59,11 @@ function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-function sanitizeProvider<T extends { passwordHash?: string | null }>(p: T) {
+function sanitizeProvider<T extends { passwordHash?: string | null; latitude?: number | null; longitude?: number | null; addressLabel?: string }>(p: T) {
   const { passwordHash: _ph, ...rest } = p;
-  return rest;
+  return isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel ?? "")
+    ? { ...rest, latitude: null, longitude: null }
+    : rest;
 }
 
 const ProviderTaskParamsSchema = z.object({ taskId: z.string().min(1) });
@@ -380,10 +382,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const olaApiKey =
       process.env.OLA_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
-    const addressQuery = [body.addressLabel, body.serviceArea]
-      .filter(Boolean)
-      .join(", ");
-    const geocoded = await geocodeLocationText(addressQuery, olaApiKey);
+    const geocoded = await geocodeLocationText(body.addressLabel, olaApiKey);
+    if (!geocoded) {
+      throw new AppError(422, "ADDRESS_NOT_FOUND", "Could not place this service address on the map. Add a landmark, city, and state, then try again.");
+    }
 
     if (existing) {
       // Allow claiming/updating one of the 4 seeded demo providers during live demos
@@ -392,9 +394,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           where: { id: existing.id },
           data: {
             ...profileData,
-            ...(geocoded
-              ? { latitude: geocoded.lat, longitude: geocoded.lng }
-              : {}),
+            latitude: geocoded.lat,
+            longitude: geocoded.lng,
           },
         });
         return reply.status(200).send({
@@ -413,8 +414,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const provider = await prisma.provider.create({
       data: {
         ...profileData,
-        latitude: geocoded?.lat ?? 28.6145,
-        longitude: geocoded?.lng ?? 77.21,
+        latitude: geocoded.lat,
+        longitude: geocoded.lng,
       },
     });
 
@@ -480,7 +481,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       throw new AppError(404, "PROVIDER_NOT_FOUND", "Service provider not found.");
     }
 
-    return { provider: sanitizeProvider(provider) };
+    return {
+      provider: {
+        ...sanitizeProvider(provider),
+        tasks: provider.tasks.map((task) => ({
+          ...task,
+          providerDistanceKm:
+            provider.latitude == null || provider.longitude == null ||
+            isLegacyDelhiFallback(provider.latitude, provider.longitude, provider.addressLabel)
+              ? null : task.providerDistanceKm,
+        })),
+      },
+    };
   });
 
   app.patch("/api/provider-portal/me", async (req) => {
@@ -488,21 +500,14 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const body = UpdateProviderContactSchema.parse(req.body);
 
     let geocoded: { lat: number; lng: number } | null = null;
-    if (body.addressLabel || body.serviceArea) {
-      const current = await prisma.provider.findUnique({
-        where: { id: providerId },
-        select: { addressLabel: true, serviceArea: true },
-      });
-      const addressQuery = [
-        body.addressLabel ?? current?.addressLabel,
-        body.serviceArea ?? current?.serviceArea,
-      ]
-        .filter(Boolean)
-        .join(", ");
+    if (body.addressLabel) {
       const olaApiKey =
         process.env.OLA_MAPS_API_KEY ??
         process.env.EXPO_PUBLIC_OLA_MAPS_API_KEY;
-      geocoded = await geocodeLocationText(addressQuery, olaApiKey);
+      geocoded = await geocodeLocationText(body.addressLabel, olaApiKey);
+      if (!geocoded) {
+        throw new AppError(422, "ADDRESS_NOT_FOUND", "Could not place this service address on the map. Add a landmark, city, and state, then try again.");
+      }
     }
 
     const updated = await prisma.provider.update({

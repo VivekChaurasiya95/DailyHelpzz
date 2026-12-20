@@ -26,6 +26,11 @@ const mockPrisma = {
     findUnique: vi.fn(),
     update: vi.fn(),
   },
+  provider: {
+    findMany: vi.fn(),
+    findUnique: vi.fn(),
+    create: vi.fn(),
+  },
   coordinationTask: {
     updateMany: vi.fn(),
   },
@@ -48,6 +53,7 @@ vi.mock("../../lib/prisma.js", () => ({
 }));
 
 const { registerFamilyRoutes } = await import("../families/families.routes.js");
+const { registerAuthRoutes } = await import("../identity/auth.routes.js");
 const { registerConsentRoutes } = await import("../consent/consent.routes.js");
 const { registerRequestRoutes } = await import("../requests/requests.routes.js");
 const { registerCoordinationRoutes } = await import("./coordination.routes.js");
@@ -69,6 +75,7 @@ async function buildTestApp() {
   });
 
   await registerFamilyRoutes(app);
+  await registerAuthRoutes(app);
   await registerConsentRoutes(app);
   await registerRequestRoutes(app);
   await registerCoordinationRoutes(app);
@@ -120,6 +127,57 @@ describe("API Route Integration (Fastify inject)", () => {
     expect(body.members[0].preferredClinicLabel).toBeNull();
     expect(body.members[0].accessibilityNeeds).toBeNull();
     expect(body.members[0].preferredTimeWindow).toBeNull();
+  });
+
+  it("uses the supplied Gwalior origin and hides legacy Delhi pins", async () => {
+    mockPrisma.provider.findMany.mockResolvedValue([
+      { id: "gwalior", name: "Phoolbagh", addressLabel: "Phoolbagh, Gwalior", latitude: 26.2186, longitude: 78.1726 },
+      { id: "legacy", name: "Sewa Nagar", addressLabel: "Sewa Nagar, Gwalior", latitude: 28.6145, longitude: 77.21 },
+    ]);
+    mockPrisma.assistanceRequest.findUnique.mockResolvedValue({
+      id: "req_map", familyId: "fam_sharma", requesterProfileId: "prof_meera",
+      originalMessage: "Household help", requesterProfile: { displayName: "Meera", preferredTimeWindow: null },
+      plans: [], tasks: [], activityEvents: [], comments: [],
+    });
+    mockPrisma.consentGrant.findMany.mockResolvedValue([]);
+    const app = await buildTestApp();
+    const headers = { "x-demo-user-id": "user_aarav" };
+    const detail = await app.inject({ method: "GET", url: "/api/assistance-requests/req_map?lat=26.216&lng=78.174", headers });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().providers.find((p: { id: string }) => p.id === "gwalior").distanceKm).toBe(0.32);
+    expect(detail.json().providers.find((p: { id: string }) => p.id === "legacy")).toMatchObject({ latitude: null, longitude: null, distanceKm: null });
+    const nearby = await app.inject({ method: "GET", url: "/api/providers/nearby?lat=26.216&lng=78.174" });
+    expect(nearby.statusCode).toBe(200);
+    expect(nearby.json().providers.find((p: { id: string }) => p.id === "gwalior").distanceKm).toBe(0.32);
+    expect(nearby.json().providers.find((p: { id: string }) => p.id === "legacy")).toMatchObject({ latitude: null, longitude: null, distanceKm: null });
+    await app.close();
+  });
+
+  it("rejects an ambiguous provider address instead of storing Delhi coordinates", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [{ lat: "26.221191", lon: "78.186609", display_name: "Gwalior, Madhya Pradesh" }],
+    }) as typeof fetch;
+    mockPrisma.provider.findUnique.mockResolvedValue(null);
+    const app = await buildTestApp();
+    try {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/auth/provider/signup",
+        payload: {
+          name: "Sewa Nagar Helper", email: "sewa@example.com", password: "password123",
+          phoneLabel: "+919876543210", category: "HOUSEHOLD_HELP", serviceTag: "Household & Repairs",
+          addressLabel: "Sewa Nagar, Gwalior, Madhya Pradesh", serviceArea: "Gwalior",
+        },
+      });
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe("ADDRESS_NOT_FOUND");
+      expect(mockPrisma.provider.create).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+      await app.close();
+    }
   });
 
   it("blocks provider summary share on approve when PROVIDER_SUMMARY_SHARE consent is missing", async () => {

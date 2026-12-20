@@ -7,7 +7,7 @@ import {
   RejectPlanInputSchema,
   SimulateEmergencyInputSchema,
 } from "@dailyhelpz/contracts";
-import { AppError } from "@dailyhelpz/shared";
+import { AppError, isLegacyDelhiFallback } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
 import {
   assertFamilyMember,
@@ -146,10 +146,14 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
         categoryCandidates.length > 0
           ? categoryCandidates
           : await prisma.provider.findMany();
+      const locatedCandidates = candidates.filter((p) =>
+        p.latitude != null && p.longitude != null &&
+        !isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel)
+      );
 
-      if (candidates.length > 0) {
+      if (locatedCandidates.length > 0) {
         if (body.latitude != null && body.longitude != null) {
-          const sorted = candidates
+          const sorted = locatedCandidates
             .map((p) => ({
               provider: p,
               dist:
@@ -161,15 +165,13 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
           resolvedProviderId = sorted[0].provider.id;
           matchedDistanceKm =
             sorted[0].dist < 9999 ? sorted[0].dist : null;
-        } else {
-          resolvedProviderId = candidates[0].id;
         }
       }
     } else if (resolvedProviderId && body.latitude != null && body.longitude != null) {
       const chosen = await prisma.provider.findUnique({
         where: { id: resolvedProviderId },
       });
-      if (chosen?.latitude != null && chosen?.longitude != null) {
+      if (chosen?.latitude != null && chosen?.longitude != null && !isLegacyDelhiFallback(chosen.latitude, chosen.longitude, chosen.addressLabel)) {
         matchedDistanceKm = haversineKm(
           body.latitude,
           body.longitude,
@@ -182,6 +184,10 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     let matchedProvider = resolvedProviderId
       ? await prisma.provider.findUnique({ where: { id: resolvedProviderId } })
       : null;
+
+    if (matchedProvider && (matchedProvider.latitude == null || matchedProvider.longitude == null || isLegacyDelhiFallback(matchedProvider.latitude, matchedProvider.longitude, matchedProvider.addressLabel))) {
+      throw new AppError(422, "PROVIDER_LOCATION_UNAVAILABLE", "This provider's map location needs correction before booking. Choose another provider.");
+    }
 
     if (!matchedProvider) {
       resolvedProviderId = null;

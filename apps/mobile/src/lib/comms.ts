@@ -8,16 +8,9 @@ export interface GpsCoords {
   source:
     | "device-gps"
     | "browser-geolocation"
-    | "entered-location"
-    | "demo-house-fallback";
+    | "entered-location";
   label?: string;
 }
-
-export const DEMO_HOUSE_COORDS: GpsCoords = {
-  lat: 28.6139,
-  lng: 77.209,
-  source: "demo-house-fallback",
-};
 
 /**
  * Send a booking SMS using device-native SMS (expo-sms on mobile, sms: URI fallback on web).
@@ -56,7 +49,7 @@ export async function openDeviceDialer(phoneNumber: string): Promise<void> {
  */
 export async function getCurrentGpsCoords(): Promise<GpsCoords> {
   if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.geolocation) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(
         (pos) =>
           resolve({
@@ -64,7 +57,7 @@ export async function getCurrentGpsCoords(): Promise<GpsCoords> {
             lng: pos.coords.longitude,
             source: "browser-geolocation",
           }),
-        () => resolve(DEMO_HOUSE_COORDS),
+        () => reject(new Error("Location unavailable. Allow location access or enter an address in Nearby Services.")),
         { timeout: 4000 }
       );
     });
@@ -83,10 +76,10 @@ export async function getCurrentGpsCoords(): Promise<GpsCoords> {
       };
     }
   } catch {
-    // Fall back to demo house location
+    // Show an actionable error instead of inventing a location.
   }
 
-  return DEMO_HOUSE_COORDS;
+  throw new Error("Location unavailable. Allow location access or enter an address in Nearby Services.");
 }
 
 /**

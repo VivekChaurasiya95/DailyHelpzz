@@ -1,6 +1,7 @@
 export {
   createOlaMapHtml,
   geocodeLocationText,
+  isLegacyDelhiFallback,
   type GeocodedLocation,
   type MapPlace,
   type OlaMapOptions,
