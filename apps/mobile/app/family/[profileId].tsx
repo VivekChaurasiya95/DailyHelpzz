@@ -11,7 +11,10 @@ import {
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { ShieldAlert, ShieldCheck } from "lucide-react-native";
-import { CONSENT_SCOPE_DEFINITIONS } from "@dailyhelpz/shared";
+import {
+  CONSENT_SCOPE_DEFINITIONS,
+  formatDisplayLabel,
+} from "@dailyhelpz/shared";
 import { apiFetch, usePersona } from "@/lib/api";
 import { CARD_SHADOW, COLORS } from "@/theme";
 import { safeHaptic, StatusPill } from "@/components/PremiumUI";
@@ -312,7 +315,7 @@ export default function MemberDetailScreen() {
           <View style={styles.hiddenBox}>
             <ShieldAlert size={16} color={COLORS.amberInk} />
             <Text style={styles.hiddenText}>
-              Hidden — ASSISTANCE_NOTES consent is not currently granted.
+              Hidden — Assistance notes permission is not currently granted.
             </Text>
           </View>
         )}
@@ -332,7 +335,9 @@ export default function MemberDetailScreen() {
                     size={15}
                     color={active ? COLORS.primary : COLORS.inkMuted}
                   />
-                  <Text style={styles.scopeName}>{item.scope}</Text>
+                  <Text style={styles.scopeName}>
+                    {formatDisplayLabel(item.scope)}
+                  </Text>
                 </View>
                 <StatusPill status={active ? "GRANTED" : "REVOKED"} />
               </View>
@@ -382,13 +387,13 @@ export default function MemberDetailScreen() {
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Daily Routine Check-ins</Text>
         <Text style={styles.scopePurpose}>
-          Non-medical routine log gated by ASSISTANCE_NOTES consent.
+          Non-medical routine log gated by Assistance notes permission.
         </Text>
         {checkInsHidden ? (
           <View style={styles.hiddenBox}>
             <ShieldAlert size={16} color={COLORS.amberInk} />
             <Text style={styles.hiddenText}>
-              Hidden — ASSISTANCE_NOTES consent is required.
+              Hidden — Assistance notes permission is required.
             </Text>
           </View>
         ) : (

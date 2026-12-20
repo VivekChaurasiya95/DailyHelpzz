@@ -113,7 +113,7 @@ export default function EmergencyDemoPage() {
           />
           <span>
             Include approximate location only if{" "}
-            <span className="font-mono">LOCATION_SHARE</span> consent is
+            <span className="font-medium">Location sharing</span> permission is
             granted.
           </span>
         </label>

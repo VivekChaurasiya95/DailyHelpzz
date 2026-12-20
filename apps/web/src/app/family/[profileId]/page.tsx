@@ -347,7 +347,7 @@ export default function MemberDetailPage() {
           ) : (
             <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 shrink-0" />
-              Hidden — ASSISTANCE_NOTES consent is not currently granted.
+              Hidden — Assistance notes permission is not currently granted.
             </p>
           )}
         </div>
@@ -367,8 +367,11 @@ export default function MemberDetailPage() {
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold">
-                      {item.scope}
+                    <span className="text-xs font-semibold">
+                      {item.scope
+                        .replace(/_/g, " ")
+                        .toLowerCase()
+                        .replace(/\b\w/g, (c) => c.toUpperCase())}
                     </span>
                     {active ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded-full">
@@ -431,7 +434,7 @@ export default function MemberDetailPage() {
             </h2>
             <p className="text-xs text-[#55625d]">
               Non-medical daily wellness &amp; routine log gated by{" "}
-              <span className="font-mono">ASSISTANCE_NOTES</span> consent.
+              <span className="font-medium">Assistance notes</span> permission.
             </p>
           </div>
           {!checkInsHidden && (
@@ -455,7 +458,8 @@ export default function MemberDetailPage() {
 
         {checkInsHidden ? (
           <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3">
-            Hidden — grant <span className="font-mono">ASSISTANCE_NOTES</span>{" "}
+            Hidden — grant{" "}
+            <span className="font-medium">Assistance notes</span>{" "}
             consent to view or record routine check-ins.
           </p>
         ) : checkIns.length === 0 ? (

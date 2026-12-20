@@ -536,12 +536,23 @@ export default function RequestDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-3 text-xs text-[#55625d]">
             <span>
-              Intent: <strong className="text-[#1c2421]">{request.category}</strong>
+              Category:{" "}
+              <strong className="text-[#1c2421]">
+                {request.category
+                  .replace(/_/g, " ")
+                  .toLowerCase()
+                  .replace(/\b\w/g, (c) => c.toUpperCase())}
+              </strong>
             </span>
             <span>·</span>
             <span>
-              Advisory urgency:{" "}
-              <strong className="text-[#1c2421]">{request.urgencyLabel}</strong>
+              Priority:{" "}
+              <strong className="text-[#1c2421]">
+                {request.urgencyLabel
+                  .replace(/_/g, " ")
+                  .toLowerCase()
+                  .replace(/\b\w/g, (c) => c.toUpperCase())}
+              </strong>
             </span>
           </div>
 
@@ -642,8 +653,19 @@ export default function RequestDetailPage() {
             <ul className="text-xs text-[#55625d] list-disc list-inside space-y-1">
               {latestPlan.contextReferences.map((ctx, idx) => (
                 <li key={idx}>
-                  <span className="font-mono text-[11px]">{ctx.scope}</span>:{" "}
-                  {ctx.label}
+                  <span className="font-medium">
+                    {ctx.scope
+                      .replace(/_/g, " ")
+                      .toLowerCase()
+                      .replace(/\b\w/g, (c) => c.toUpperCase())}
+                  </span>
+                  :{" "}
+                  {ctx.label.includes("_") && !ctx.label.includes(" ")
+                    ? ctx.label
+                        .replace(/[._-]+/g, " ")
+                        .toLowerCase()
+                        .replace(/\b\w/g, (c) => c.toUpperCase())
+                    : ctx.label}
                 </li>
               ))}
             </ul>
@@ -837,7 +859,7 @@ export default function RequestDetailPage() {
                     }
                   />
                   Share non-medical scheduling summary with selected demo
-                  provider (requires PROVIDER_SUMMARY_SHARE consent)
+                  provider (requires Provider summary sharing permission)
                 </label>
               )}
 

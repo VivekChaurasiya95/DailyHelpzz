@@ -7,6 +7,42 @@ export {
   type OlaMapOptions,
 } from "./ola-map.js";
 
+const DISPLAY_LABEL_MAP: Record<string, string> = {
+  BASIC_PROFILE: "Basic profile",
+  ASSISTANCE_NOTES: "Assistance notes",
+  CONTACT_COORDINATION: "Contact coordination",
+  LOCATION_SHARE: "Location sharing",
+  PROVIDER_SUMMARY_SHARE: "Provider summary sharing",
+  MEDICAL_VISIT_COORDINATION: "Clinic visit",
+  TRANSPORT_ASSISTANCE: "Transport",
+  HOUSEHOLD_HELP: "Household help",
+  GENERAL_ASSISTANCE: "General assistance",
+  URGENT_CONCERN: "Urgent concern",
+  URGENT_REVIEW: "Urgent review",
+  ROUTINE: "Routine",
+  SOON: "Soon",
+  PENDING_ACCEPTANCE: "Awaiting provider",
+  PLAN_READY: "Plan ready",
+  NEEDS_REVIEW: "Needs review",
+  IN_PROGRESS: "In progress",
+  SUBMITTED: "Submitted",
+  APPROVED: "Approved",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+  ACCEPTED: "Accepted",
+  DECLINED: "Declined",
+  PENDING: "Pending",
+};
+
+export function formatDisplayLabel(value?: string | null): string {
+  if (!value) return "";
+  if (DISPLAY_LABEL_MAP[value]) return DISPLAY_LABEL_MAP[value];
+  return value
+    .replace(/[._-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: string;

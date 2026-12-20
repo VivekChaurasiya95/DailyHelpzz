@@ -27,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react-native";
 import { apiFetch, usePersona } from "@/lib/api";
+import { formatDisplayLabel } from "@dailyhelpz/shared";
 import {
   getCurrentGpsCoords,
   type GpsCoords,
@@ -316,7 +317,8 @@ export default function RequestDetailScreen() {
           <Text style={styles.quoteText}>“{request.originalMessage}”</Text>
         </View>
         <Text style={styles.meta}>
-          Intent: {request.category} · Advisory urgency: {request.urgencyLabel}
+          Category: {formatDisplayLabel(request.category)} · Priority:{" "}
+          {formatDisplayLabel(request.urgencyLabel)}
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
           <TouchableOpacity
@@ -448,7 +450,10 @@ export default function RequestDetailScreen() {
             </View>
             {plan.contextReferences.map((ctx, i) => (
               <Text key={i} style={styles.contextItem}>
-                • {ctx.scope}: {ctx.label}
+                • {formatDisplayLabel(ctx.scope)}:{" "}
+                {ctx.label.includes("_") && !ctx.label.includes(" ")
+                  ? formatDisplayLabel(ctx.label)
+                  : ctx.label}
               </Text>
             ))}
           </View>
