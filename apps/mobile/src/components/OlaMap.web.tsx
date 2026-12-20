@@ -41,7 +41,7 @@ export default function OlaMap({
           <iframe
             title="Ola Maps — provider locations"
             srcDoc={html}
-            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
             style={{ height: "100%", width: "100%", border: 0 }}
           />
           <button
@@ -127,7 +127,7 @@ export default function OlaMap({
           <iframe
             title={`${title} — enlarged`}
             srcDoc={html}
-            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
             style={{ flex: 1, width: "100%", border: 0 }}
           />
         </div>

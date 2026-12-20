@@ -190,7 +190,7 @@ script.onload=()=>{try{
 const map=new maplibregl.Map({container:'map',style:'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json',
 center:data.markers.length?[data.markers[0].lng,data.markers[0].lat]:[77.209,28.6139],zoom:13,
 attributionControl:false,
-transformRequest:(url)=>{const target=new URL(url);if(target.protocol==='https:' && target.hostname==='api.olamaps.io'){target.searchParams.set('api_key',data.apiKey);}return {url:target.toString()};}});
+transformRequest:(url)=>{try{const target=new URL(url);if(target.protocol==='https:' && (target.hostname==='api.olamaps.io' || target.hostname.endsWith('.olamaps.io'))){target.searchParams.set('api_key',data.apiKey);}return {url:target.toString()};}catch{return {url};}}});
 map.addControl(new maplibregl.NavigationControl(),'top-right');
 map.addControl(new maplibregl.AttributionControl({compact:false,customAttribution:'<a href="https://maps.olakrutrim.com/" target="_blank" rel="noopener noreferrer">Ola Maps</a> | <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>'}));
 map.on('load',()=>{
@@ -201,7 +201,7 @@ map.on('load',()=>{
     map.addLayer({id:'route-line-layer',type:'line',source:'route-line',paint:{'line-color':'#2563eb','line-width':3.5,'line-dasharray':[2,1.5]}});
   }
 });
-map.on('error',()=>{clearTimeout(timer);fail();});
+map.on('error',(ev)=>{if(!map.isStyleLoaded() && ev && ev.error){clearTimeout(timer);fail();}});
 const bounds=new maplibregl.LngLatBounds();
 data.markers.forEach(p=>{new maplibregl.Marker({color:p.color}).setLngLat([p.lng,p.lat]).setPopup(new maplibregl.Popup({offset:25}).setText(p.name)).addTo(map);bounds.extend([p.lng,p.lat]);});
 if(data.markers.length>1)map.fitBounds(bounds,{padding:60,maxZoom:14,duration:0});
