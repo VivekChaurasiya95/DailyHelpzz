@@ -97,6 +97,11 @@ export default function FamilyHomePage() {
   };
 
   const loadDashboard = async () => {
+    if (!persona.id || !familyId) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -121,6 +126,36 @@ export default function FamilyHomePage() {
       <div className="space-y-4">
         <div className="h-24 rounded-2xl bg-white border border-[#e4dfd5] animate-pulse" />
         <div className="h-48 rounded-2xl bg-white border border-[#e4dfd5] animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!persona.id || !familyId) {
+    return (
+      <div className="space-y-6">
+        <section className="rounded-3xl bg-[#1C1B19] text-[#FAF9F6] p-8 shadow-sm space-y-4">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FAF9F6] bg-white/10 px-2.5 py-1 rounded-full">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Consent-first family care coordination
+          </span>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#FAF9F6]">
+            Welcome to DailyHelpz
+          </h1>
+          <p className="text-sm text-[#A8A49C] max-w-xl">
+            Sign in or create a Family Member or Service Provider account to
+            coordinate nearby care, manage invite codes, and track responses in
+            real time.
+          </p>
+          <div className="pt-2">
+            <Link
+              href="/auth"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#FAF9F6] px-5 py-3 text-sm font-semibold text-[#1A1917] hover:bg-[#F3F2EE]"
+            >
+              Sign in or Create Account
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </section>
       </div>
     );
   }

@@ -143,3 +143,28 @@ export function decryptField(
   }
 }
 
+export function signActionLink(
+  taskId: string,
+  decision: "ACCEPTED" | "DECLINED"
+): string {
+  return crypto
+    .createHmac("sha256", getAuthSecret())
+    .update(`task-respond:${taskId}:${decision}`)
+    .digest("base64url");
+}
+
+export function verifyActionLink(
+  taskId: string,
+  decision: "ACCEPTED" | "DECLINED",
+  signature: string
+): boolean {
+  if (!signature) return false;
+  const expected = crypto
+    .createHmac("sha256", getAuthSecret())
+    .update(`task-respond:${taskId}:${decision}`)
+    .digest();
+  const actual = Buffer.from(signature, "base64url");
+  if (expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+

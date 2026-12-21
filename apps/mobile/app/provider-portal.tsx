@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -106,6 +107,7 @@ export default function ProviderPortalScreen() {
   const [serviceArea, setServiceArea] = useState("");
   const [operatingHours, setOperatingHours] = useState("");
   const [hourlyRateLabel, setHourlyRateLabel] = useState("");
+  const [isAvailable, setIsAvailable] = useState(true);
 
   const load = useCallback(async () => {
     if (!providerSession) {
@@ -134,6 +136,7 @@ export default function ProviderPortalScreen() {
         setServiceArea(json.provider.serviceArea ?? "");
         setOperatingHours(json.provider.operatingHours ?? "");
         setHourlyRateLabel(json.provider.hourlyRateLabel ?? "");
+        setIsAvailable(json.provider.isAvailable ?? true);
       }
     } finally {
       setLoading(false);
@@ -172,6 +175,7 @@ export default function ProviderPortalScreen() {
           serviceArea: serviceArea.trim(),
           operatingHours: operatingHours.trim(),
           hourlyRateLabel: hourlyRateLabel.trim(),
+          isAvailable,
         }),
       });
       if (!response.ok) {
@@ -417,7 +421,20 @@ export default function ProviderPortalScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Provider Profile &amp; Contact</Text>
+        <View style={styles.rowBetween}>
+          <Text style={styles.sectionTitle}>Provider Profile &amp; Contact</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text style={styles.meta}>
+              {isAvailable ? "Available" : "Busy"}
+            </Text>
+            <Switch
+              value={isAvailable}
+              onValueChange={setIsAvailable}
+              trackColor={{ false: COLORS.borderStrong, true: COLORS.surfaceDark }}
+              thumbColor={COLORS.surface}
+            />
+          </View>
+        </View>
         <Text style={styles.label}>Phone Number</Text>
         <TextInput
           value={phoneLabel}

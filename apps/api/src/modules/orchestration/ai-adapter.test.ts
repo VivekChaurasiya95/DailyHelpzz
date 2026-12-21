@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  BedrockPlanAdapter,
+  createAiPlanAdapter,
   DeterministicFallbackAdapter,
   ExternalLlmPlanAdapter,
 } from "./ai-adapter.js";
@@ -65,6 +67,21 @@ describe("ExternalLlmPlanAdapter", () => {
 
     expect(plan.intent).toBe("MEDICAL_VISIT_COORDINATION");
     fetchSpy.mockRestore();
+  });
+
+  it("selects BedrockPlanAdapter when AI_PROVIDER is bedrock", () => {
+    const prev = process.env.AI_PROVIDER;
+    const prevModel = process.env.AI_MODEL;
+    process.env.AI_PROVIDER = "bedrock";
+    process.env.AI_MODEL = "amazon.nova-lite-v1:0";
+    try {
+      const adapter = createAiPlanAdapter();
+      expect(adapter).toBeInstanceOf(BedrockPlanAdapter);
+      expect(adapter.name).toBe("bedrock:amazon.nova-lite-v1:0");
+    } finally {
+      process.env.AI_PROVIDER = prev;
+      process.env.AI_MODEL = prevModel;
+    }
   });
 });
 

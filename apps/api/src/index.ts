@@ -10,6 +10,10 @@ import { registerFamilyRoutes } from "./modules/families/families.routes.js";
 import { registerConsentRoutes } from "./modules/consent/consent.routes.js";
 import { registerRequestRoutes } from "./modules/requests/requests.routes.js";
 import { registerCoordinationRoutes } from "./modules/coordination/coordination.routes.js";
+import {
+  createAiPlanAdapter,
+  probeBedrockHealth,
+} from "./modules/orchestration/ai-adapter.js";
 
 const env = loadApiEnv(process.env);
 
@@ -104,7 +108,22 @@ app.get("/health", async () => {
   return {
     status: "ok",
     service: "dailyhelpz-api",
+    aiAdapter: createAiPlanAdapter().name,
     timestamp: new Date().toISOString(),
+  };
+});
+
+app.get("/api/ai/health", async (req) => {
+  const query = req.query as { live?: string };
+  const adapter = createAiPlanAdapter();
+  const live = query?.live === "true" || query?.live === "1";
+
+  return {
+    configuredProvider: env.AI_PROVIDER,
+    configuredModel: env.AI_MODEL || null,
+    awsRegion: env.AWS_REGION,
+    activeAdapter: adapter.name,
+    ...(live ? { bedrockProbe: await probeBedrockHealth(env.AI_MODEL) } : {}),
   };
 });
 

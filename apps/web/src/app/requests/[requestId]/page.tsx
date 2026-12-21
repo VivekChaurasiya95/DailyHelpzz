@@ -86,6 +86,7 @@ interface RequestDetailResponse {
       eventType: string;
       summary: string;
       createdAt: string;
+      metadata?: { adapter?: string } | null;
       actor: { displayName: string } | null;
     }>;
     comments?: Array<{
@@ -170,6 +171,22 @@ export default function RequestDetailPage() {
   useEffect(() => {
     void loadDetail();
   }, [params.requestId, persona.id]);
+
+  useEffect(() => {
+    const hasPendingAcceptance = data?.request.tasks.some(
+      (t) => t.providerStatus === "PENDING_ACCEPTANCE" && t.status !== "COMPLETED"
+    );
+    if (!hasPendingAcceptance || !persona.id) return;
+    const timer = setInterval(() => {
+      void apiFetch<RequestDetailResponse>(
+        `/api/assistance-requests/${params.requestId}`,
+        persona.id
+      )
+        .then((res) => setData(res))
+        .catch(() => { });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [data, params.requestId, persona.id]);
 
   const handleSearchNearbyProviders = async () => {
     setSearchingProviders(true);
@@ -511,10 +528,10 @@ export default function RequestDetailPage() {
                   <div key={stage.key} className="space-y-1">
                     <div
                       className={`h-1.5 rounded-full transition-colors ${isTerminalNegative && idx === activeIdx
-                          ? "bg-rose-400"
-                          : done
-                            ? "bg-[#1b6b52]"
-                            : "bg-[#e8e3d9]"
+                        ? "bg-rose-400"
+                        : done
+                          ? "bg-[#1b6b52]"
+                          : "bg-[#e8e3d9]"
                         }`}
                     />
                     <span
@@ -637,10 +654,27 @@ export default function RequestDetailPage() {
       {/* S04 Understanding & Plan */}
       {latestPlan && (
         <section className="rounded-2xl bg-white border border-[#e4dfd5] p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">
-              Proposed Assistance Plan (v{latestPlan.version})
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">
+                Proposed Assistance Plan (v{latestPlan.version})
+              </h2>
+              {(() => {
+                const planEvent = request.activityEvents.find(
+                  (ev) => ev.eventType === "PLAN_GENERATED" && ev.metadata?.adapter
+                );
+                const adapterName = planEvent?.metadata?.adapter;
+                if (!adapterName) return null;
+                const isBedrock = adapterName.startsWith("bedrock:");
+                return (
+                  <span className="rounded-full bg-[#EEF2F7] text-[#354B6E] px-2.5 py-0.5 text-[11px] font-semibold">
+                    {isBedrock
+                      ? "Planned by Amazon Bedrock · Nova Lite"
+                      : `Planner: ${adapterName}`}
+                  </span>
+                );
+              })()}
+            </div>
             <span className="text-xs text-[#55625d]">
               {latestPlan.approval
                 ? `Decision: ${latestPlan.approval.decision}`
@@ -666,9 +700,9 @@ export default function RequestDetailPage() {
                   :{" "}
                   {ctx.label.includes("_") && !ctx.label.includes(" ")
                     ? ctx.label
-                        .replace(/[._-]+/g, " ")
-                        .toLowerCase()
-                        .replace(/\b\w/g, (c) => c.toUpperCase())
+                      .replace(/[._-]+/g, " ")
+                      .toLowerCase()
+                      .replace(/\b\w/g, (c) => c.toUpperCase())
                     : ctx.label}
                 </li>
               ))}
@@ -724,8 +758,8 @@ export default function RequestDetailPage() {
                 </div>
                 <span
                   className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${step.requiresApproval
-                      ? "bg-amber-100 text-amber-900"
-                      : "bg-slate-100 text-slate-700"
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-slate-100 text-slate-700"
                     }`}
                 >
                   {step.requiresApproval ? "Requires approval" : "Informational"}
@@ -774,8 +808,8 @@ export default function RequestDetailPage() {
                       <label
                         key={p.id}
                         className={`rounded-2xl border p-3.5 cursor-pointer text-xs space-y-1 transition-colors ${selectedProviderId === p.id
-                            ? "border-[#1C1B19] bg-white ring-1 ring-[#1C1B19]"
-                            : "border-[#E9E8E4] bg-white/80 hover:border-[#D6D4CE]"
+                          ? "border-[#1C1B19] bg-white ring-1 ring-[#1C1B19]"
+                          : "border-[#E9E8E4] bg-white/80 hover:border-[#D6D4CE]"
                           }`}
                       >
                         <div className="flex items-center justify-between gap-2 font-medium text-[#1A1917]">
@@ -1041,11 +1075,10 @@ export default function RequestDetailPage() {
                           aria-label={`Rate ${star} stars`}
                         >
                           <Star
-                            className={`w-5 h-5 ${
-                              star <= reviewRating
+                            className={`w-5 h-5 ${star <= reviewRating
                                 ? "text-amber-500 fill-amber-500"
                                 : "text-[#d6cfc2]"
-                            }`}
+                              }`}
                           />
                         </button>
                       ))}

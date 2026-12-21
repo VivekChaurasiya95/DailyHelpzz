@@ -236,6 +236,7 @@ export const UpdateProviderContactSchema = z.object({
   operatingHours: z.string().trim().max(120).optional(),
   hourlyRateLabel: z.string().trim().max(80).optional(),
   bio: z.string().trim().max(400).optional(),
+  isAvailable: z.boolean().optional(),
 });
 export type UpdateProviderContactInput = z.infer<
   typeof UpdateProviderContactSchema
@@ -272,6 +273,7 @@ export const ProviderSignupInputSchema = z.object({
   operatingHours: z.string().trim().max(120).optional(),
   hourlyRateLabel: z.string().trim().max(80).optional(),
   bio: z.string().trim().max(400).optional(),
+  isAvailable: z.boolean().optional(),
 });
 
 export const SimulateEmergencyInputSchema = z.object({

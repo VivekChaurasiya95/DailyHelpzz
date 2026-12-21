@@ -1,4 +1,8 @@
 import {
+  BedrockRuntimeClient,
+  ConverseCommand,
+} from "@aws-sdk/client-bedrock-runtime";
+import {
   AssistancePlanOutputSchema,
   type AssistancePlanOutput,
   type RequestCategory,
@@ -470,10 +474,162 @@ export class ExternalLlmPlanAdapter implements AiPlanAdapter {
   }
 }
 
+const DEFAULT_BEDROCK_MODEL = "amazon.nova-lite-v1:0";
+
+function createBedrockClient(): BedrockRuntimeClient {
+  const region =
+    process.env.AWS_REGION?.trim() ||
+    process.env.AWS_DEFAULT_REGION?.trim() ||
+    "us-east-1";
+  const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+
+  if (accessKeyId && secretAccessKey) {
+    return new BedrockRuntimeClient({
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+    });
+  }
+  return new BedrockRuntimeClient({ region });
+}
+
+export class BedrockPlanAdapter implements AiPlanAdapter {
+  public readonly name: string;
+  private readonly fallback = new DeterministicFallbackAdapter();
+  private readonly modelId: string;
+
+  constructor(model?: string) {
+    this.modelId = model && model.length > 0 ? model : DEFAULT_BEDROCK_MODEL;
+    this.name = `bedrock:${this.modelId}`;
+  }
+
+  async generatePlan(
+    input: PlanGenerationInput
+  ): Promise<AssistancePlanOutput> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+
+    try {
+      const userPrompt = JSON.stringify({
+        originalMessage: input.originalMessage,
+        requestedCategory: input.requestedCategory ?? null,
+        requesterName: input.requesterName,
+        preferredContactMethod: input.preferredContactMethod,
+        consentedAssistanceNotes: input.consentedAssistanceNotes ?? null,
+        availableConsentScopes: input.availableConsentScopes,
+      });
+
+      const client = createBedrockClient();
+      const response = await client.send(
+        new ConverseCommand({
+          modelId: this.modelId,
+          system: [{ text: SYSTEM_PROMPT }],
+          messages: [
+            {
+              role: "user",
+              content: [{ text: userPrompt }],
+            },
+          ],
+          inferenceConfig: {
+            temperature: 0.2,
+            maxTokens: 1024,
+          },
+        }),
+        { abortSignal: controller.signal }
+      );
+
+      const rawText =
+        response.output?.message?.content
+          ?.map((block) => ("text" in block ? block.text ?? "" : ""))
+          .join("")
+          .trim() ?? "";
+
+      if (!rawText) {
+        throw new Error("Empty Bedrock response");
+      }
+
+      const cleaned = rawText
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/, "")
+        .trim();
+
+      return AssistancePlanOutputSchema.parse(JSON.parse(cleaned));
+    } catch (err) {
+      console.warn(
+        `[ai-adapter] Bedrock (${this.modelId}) failed, using fallback:`,
+        err instanceof Error ? err.message : err
+      );
+      return this.fallback.generatePlan(input);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+}
+
+export async function probeBedrockHealth(model?: string): Promise<{
+  ok: boolean;
+  model: string;
+  region: string;
+  latencyMs: number;
+  responsePreview?: string;
+  error?: string;
+}> {
+  const modelId = model?.trim() || process.env.AI_MODEL?.trim() || DEFAULT_BEDROCK_MODEL;
+  const region =
+    process.env.AWS_REGION?.trim() ||
+    process.env.AWS_DEFAULT_REGION?.trim() ||
+    "us-east-1";
+  const started = Date.now();
+
+  try {
+    const client = createBedrockClient();
+    const res = await client.send(
+      new ConverseCommand({
+        modelId,
+        messages: [
+          {
+            role: "user",
+            content: [{ text: 'Reply with ONLY {"ok":true}' }],
+          },
+        ],
+        inferenceConfig: {
+          temperature: 0,
+          maxTokens: 32,
+        },
+      })
+    );
+    const text =
+      res.output?.message?.content
+        ?.map((b) => ("text" in b ? b.text ?? "" : ""))
+        .join("")
+        .trim() ?? "";
+    return {
+      ok: text.length > 0,
+      model: modelId,
+      region,
+      latencyMs: Date.now() - started,
+      responsePreview: text.slice(0, 120),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      model: modelId,
+      region,
+      latencyMs: Date.now() - started,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export function createAiPlanAdapter(): AiPlanAdapter {
   const provider = process.env.AI_PROVIDER;
   const apiKey = process.env.AI_API_KEY?.trim();
   const model = process.env.AI_MODEL?.trim();
+
+  if (provider === "bedrock") {
+    return new BedrockPlanAdapter(model);
+  }
 
   if ((provider === "gemini" || provider === "openai") && apiKey) {
     return new ExternalLlmPlanAdapter(provider, apiKey, model);

@@ -13,7 +13,11 @@ import {
 } from "@dailyhelpz/contracts";
 import { AppError, geocodeLocationText, isLegacyDelhiFallback } from "@dailyhelpz/shared";
 import { prisma } from "../../lib/prisma.js";
-import { signSessionToken } from "../../lib/crypto.js";
+import {
+  signActionLink,
+  signSessionToken,
+  verifyActionLink,
+} from "../../lib/crypto.js";
 import {
   assertFamilyMember,
   resolveActorProviderId,
@@ -25,7 +29,32 @@ function generateInviteCode(): string {
   return `DHZ-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
-function buildProviderTemplate(params: {
+export function resolveRequestOrigin(req: {
+  headers: Record<string, string | string[] | undefined>;
+  protocol?: string;
+}): string {
+  const envUrl = process.env.API_BASE_URL?.trim();
+  if (envUrl && !envUrl.includes("localhost")) {
+    return envUrl.replace(/\/+$/, "");
+  }
+  const forwardedHost = req.headers["x-forwarded-host"];
+  const host =
+    (typeof forwardedHost === "string"
+      ? forwardedHost.split(",")[0].trim()
+      : undefined) ??
+    (typeof req.headers.host === "string" ? req.headers.host : undefined);
+  const protoHeader = req.headers["x-forwarded-proto"];
+  const proto =
+    typeof protoHeader === "string"
+      ? protoHeader.split(",")[0].trim()
+      : req.protocol ?? "https";
+  if (host) return `${proto}://${host}`;
+  return envUrl || "http://localhost:3001";
+}
+
+export function buildProviderTemplate(params: {
+  taskId?: string;
+  apiBaseUrl?: string;
   providerName: string;
   requesterName: string;
   summary: string;
@@ -33,15 +62,25 @@ function buildProviderTemplate(params: {
   needsTransport?: boolean;
   externalRef?: string | null;
 }) {
-  return [
+  const lines = [
     `DailyHelpz Request (${params.externalRef ?? "NEW"})`,
     `To: ${params.providerName}`,
     `For: ${params.requesterName}`,
     `Need: ${params.summary}`,
     `Window: ${params.timeWindow || "Flexible"}`,
     `Transport: ${params.needsTransport ? "Pickup/transport needed" : "Not needed"}`,
-    `Please Accept or Decline in your DailyHelpz Provider Portal.`,
-  ].join("\n");
+  ];
+  if (params.taskId && params.apiBaseUrl) {
+    const acceptSig = signActionLink(params.taskId, "ACCEPTED");
+    const declineSig = signActionLink(params.taskId, "DECLINED");
+    lines.push(
+      `Accept: ${params.apiBaseUrl}/api/provider-portal/tasks/${params.taskId}/quick-respond?decision=ACCEPTED&sig=${acceptSig}`,
+      `Decline: ${params.apiBaseUrl}/api/provider-portal/tasks/${params.taskId}/quick-respond?decision=DECLINED&sig=${declineSig}`
+    );
+  } else {
+    lines.push(`Please Accept or Decline in your DailyHelpz Provider Portal.`);
+  }
+  return lines.join("\n");
 }
 
 function hashPassword(password: string): string {
@@ -590,17 +629,23 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           ? { hourlyRateLabel: body.hourlyRateLabel }
           : {}),
         ...(body.bio !== undefined ? { bio: body.bio } : {}),
+        ...(body.isAvailable !== undefined
+          ? { isAvailable: body.isAvailable }
+          : {}),
       },
     });
 
     return { provider: sanitizeProvider(updated) };
   });
 
-  app.post("/api/provider-portal/tasks/:taskId/respond", async (req) => {
-    const providerId = await resolveActorProviderId(req);
-    const { taskId } = ProviderTaskParamsSchema.parse(req.params);
-    const body = ProviderRespondInputSchema.parse(req.body);
-
+  async function processProviderTaskResponse(params: {
+    taskId: string;
+    providerId: string;
+    decision: "ACCEPTED" | "DECLINED";
+    reason?: string;
+    apiBaseUrl: string;
+  }) {
+    const { taskId, providerId, decision, reason, apiBaseUrl } = params;
     const task = await prisma.coordinationTask.findUnique({
       where: { id: taskId },
       include: {
@@ -609,10 +654,14 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       },
     });
     if (!task || task.selectedProviderId !== providerId) {
-      throw new AppError(404, "TASK_NOT_FOUND", "Task not found for this provider.");
+      throw new AppError(
+        404,
+        "TASK_NOT_FOUND",
+        "Task not found for this provider."
+      );
     }
 
-    if (body.decision === "ACCEPTED") {
+    if (decision === "ACCEPTED") {
       const updated = await prisma.$transaction(async (tx) => {
         const nextTask = await tx.coordinationTask.update({
           where: { id: task.id },
@@ -643,7 +692,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           task.request.requesterProfile.displayName
         }.`,
         metadata: {
-          channel: "provider-portal-accept",
+          channel: "provider-accept",
           providerId,
           taskId: task.id,
         },
@@ -652,7 +701,6 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return { task: updated, reassignedProvider: null };
     }
 
-    // DECLINED -> automatically exclude this provider and match the next-closest one
     const prevRejected = Array.isArray(task.rejectedProviderIds)
       ? (task.rejectedProviderIds as string[])
       : [];
@@ -661,6 +709,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     const candidates = await prisma.provider.findMany({
       where: {
         id: { notIn: nextRejected },
+        isAvailable: true,
       },
       orderBy: { name: "asc" },
     });
@@ -704,6 +753,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const nextProvider = pool[0];
     const nextTemplate = buildProviderTemplate({
+      taskId: task.id,
+      apiBaseUrl,
       providerName: nextProvider.name,
       requesterName: task.request.requesterProfile.displayName,
       summary:
@@ -734,7 +785,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       eventType: "TASK_REASSIGNED",
       summary: `${
         task.selectedProvider?.name ?? "Provider"
-      } declined (${body.reason ?? "unavailable"}). Auto-dispatched to next closest match: ${nextProvider.name}.`,
+      } declined (${reason ?? "unavailable"}). Auto-dispatched to next closest match: ${nextProvider.name}.`,
       metadata: {
         taskId: task.id,
         previousProviderId: providerId,
@@ -743,6 +794,87 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     });
 
     return { task: updated, reassignedProvider: sanitizeProvider(nextProvider) };
+  }
+
+  app.post("/api/provider-portal/tasks/:taskId/respond", async (req) => {
+    const providerId = await resolveActorProviderId(req);
+    const { taskId } = ProviderTaskParamsSchema.parse(req.params);
+    const body = ProviderRespondInputSchema.parse(req.body);
+    return processProviderTaskResponse({
+      taskId,
+      providerId,
+      decision: body.decision,
+      reason: body.reason,
+      apiBaseUrl: resolveRequestOrigin(req),
+    });
+  });
+
+  app.get("/api/provider-portal/tasks/:taskId/quick-respond", async (req, reply) => {
+    const { taskId } = ProviderTaskParamsSchema.parse(req.params);
+    const q = z
+      .object({
+        decision: z.enum(["ACCEPTED", "DECLINED"]),
+        sig: z.string().min(1),
+      })
+      .parse(req.query);
+
+    if (!verifyActionLink(taskId, q.decision, q.sig)) {
+      return reply
+        .status(403)
+        .type("text/html")
+        .send(
+          `<!doctype html><html><body style="font-family:system-ui;padding:32px;background:#FAFAF8;color:#1A1917"><h2>Invalid or expired link</h2><p>Please respond from your DailyHelpz Provider Portal.</p></body></html>`
+        );
+    }
+
+    const task = await prisma.coordinationTask.findUnique({
+      where: { id: taskId },
+      select: { selectedProviderId: true, providerStatus: true },
+    });
+
+    if (!task?.selectedProviderId) {
+      return reply
+        .status(404)
+        .type("text/html")
+        .send(
+          `<!doctype html><html><body style="font-family:system-ui;padding:32px;background:#FAFAF8;color:#1A1917"><h2>Request no longer active</h2><p>This assignment has already been reassigned or closed.</p></body></html>`
+        );
+    }
+
+    if (task.providerStatus === "ACCEPTED" && q.decision === "ACCEPTED") {
+      return reply
+        .type("text/html")
+        .send(
+          `<!doctype html><html><body style="font-family:system-ui;padding:32px;background:#FAFAF8;color:#1A1917"><div style="max-width:460px;margin:auto;background:#fff;border:1px solid #E9E8E4;border-radius:16px;padding:24px"><h2 style="color:#26523D">✓ Already Accepted & Connected</h2><p>The family has been notified. You may close this window.</p></div></body></html>`
+        );
+    }
+
+    const result = await processProviderTaskResponse({
+      taskId,
+      providerId: task.selectedProviderId,
+      decision: q.decision,
+      reason: "1-tap link response",
+      apiBaseUrl: resolveRequestOrigin(req),
+    });
+
+    const title =
+      q.decision === "ACCEPTED"
+        ? "✓ Request Accepted & Connected"
+        : "Request Declined";
+    const bodyText =
+      q.decision === "ACCEPTED"
+        ? "Thank you! The family app has been updated with a green confirmation tick so they can coordinate directly with you."
+        : result.reassignedProvider
+        ? `We have automatically re-routed this request to the next closest provider (${result.reassignedProvider.name}).`
+        : "We have notified the family coordinator to review alternative options.";
+
+    return reply
+      .type("text/html")
+      .send(
+        `<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;padding:24px;background:#FAFAF8;color:#1A1917"><div style="max-width:460px;margin:24px auto;background:#fff;border:1px solid #E9E8E4;border-radius:20px;padding:24px"><h2 style="margin-top:0;color:${
+          q.decision === "ACCEPTED" ? "#26523D" : "#7F303D"
+        }">${title}</h2><p style="color:#57554F;line-height:1.5">${bodyText}</p></div></body></html>`
+      );
   });
 
   app.post("/api/provider-portal/tasks/:taskId/confirm", async (req) => {

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -17,6 +18,10 @@ import {
   assertFamilyMember,
   resolveActorUserId,
 } from "../identity/identity.js";
+import {
+  buildProviderTemplate,
+  resolveRequestOrigin,
+} from "../identity/auth.routes.js";
 import {
   getActiveConsentGrants,
   hasActiveScope,
@@ -144,12 +149,12 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     let matchedDistanceKm: number | null = null;
     if (!resolvedProviderId || (body.autoMatchNearest && !body.selectedProviderId)) {
       const categoryCandidates = await prisma.provider.findMany({
-        where: { category: plan.request.category },
+        where: { category: plan.request.category, isAvailable: true },
       });
       const candidates =
         categoryCandidates.length > 0
           ? categoryCandidates
-          : await prisma.provider.findMany();
+          : await prisma.provider.findMany({ where: { isAvailable: true } });
       const locatedCandidates = candidates.filter((p) =>
         p.latitude != null && p.longitude != null &&
         !isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel)
@@ -233,16 +238,18 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
     }
 
     const externalRef = `DEMO-TASK-${plan.id.slice(-6).toUpperCase()}`;
+    const taskId = `ct_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
     const initialTemplate = matchedProvider
-      ? [
-          `DailyHelpz Request (${externalRef})`,
-          `To: ${matchedProvider.name}`,
-          `For: ${plan.request.requesterProfile.displayName}`,
-          `Need: ${plan.summary}`,
-          `Window: ${body.preferredTimeWindow ?? "Flexible"}`,
-          `Transport: ${body.needsTransport ? "Pickup/transport needed" : "Not needed"}`,
-          `Please Accept or Decline in your DailyHelpz Provider Portal.`,
-        ].join("\n")
+      ? buildProviderTemplate({
+          taskId,
+          apiBaseUrl: resolveRequestOrigin(req),
+          providerName: matchedProvider.name,
+          requesterName: plan.request.requesterProfile.displayName,
+          summary: plan.summary,
+          timeWindow: body.preferredTimeWindow,
+          needsTransport: body.needsTransport,
+          externalRef,
+        })
       : null;
 
     const [approval, task] = await prisma.$transaction([
@@ -256,6 +263,7 @@ export async function registerCoordinationRoutes(app: FastifyInstance) {
       }),
       prisma.coordinationTask.create({
         data: {
+          id: taskId,
           requestId: plan.requestId,
           planId: plan.id,
           type: "COORDINATOR_FOLLOW_UP",

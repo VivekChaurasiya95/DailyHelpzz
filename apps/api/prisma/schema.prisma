@@ -295,6 +295,7 @@ model Provider {
   latitude          Float?
   longitude         Float?
   isDemoData        Boolean  @default(true)
+  isAvailable       Boolean  @default(true)
   availabilityLabel String
   createdAt         DateTime @default(now())
 

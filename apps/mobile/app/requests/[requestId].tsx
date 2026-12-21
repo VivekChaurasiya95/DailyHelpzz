@@ -99,6 +99,7 @@ interface RequestDetail {
       eventType: string;
       summary: string;
       createdAt: string;
+      metadata?: { adapter?: string } | null;
       actor: { displayName: string } | null;
     }>;
     comments?: Array<{
@@ -188,6 +189,17 @@ export default function RequestDetailScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const hasPendingAcceptance = data?.request.tasks.some(
+      (t) => t.providerStatus === "PENDING_ACCEPTANCE" && t.status !== "COMPLETED"
+    );
+    if (!hasPendingAcceptance || !persona.id) return;
+    const timer = setInterval(() => {
+      void load();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [data, persona.id, load]);
 
   const handleSearchNearbyProviders = async () => {
     if (!persona.id) return;
@@ -442,6 +454,23 @@ export default function RequestDetailScreen() {
                 : "Awaiting approval"}
             </Text>
           </View>
+          {(() => {
+            const planEvent = request.activityEvents.find(
+              (ev) => ev.eventType === "PLAN_GENERATED" && ev.metadata?.adapter
+            );
+            const adapterName = planEvent?.metadata?.adapter;
+            if (!adapterName) return null;
+            const isBedrock = adapterName.startsWith("bedrock:");
+            return (
+              <View style={styles.aiBadge}>
+                <Text style={styles.aiBadgeText}>
+                  {isBedrock
+                    ? "Planned by Amazon Bedrock · Nova Lite"
+                    : `Planner: ${adapterName}`}
+                </Text>
+              </View>
+            );
+          })()}
 
           <View style={styles.contextBox}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1352,5 +1381,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  aiBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.blueBg,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  aiBadgeText: { fontSize: 11, fontWeight: "600", color: COLORS.blueInk },
 });
 

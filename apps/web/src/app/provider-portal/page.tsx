@@ -55,6 +55,7 @@ interface ProviderPortalData {
   serviceArea: string | null;
   operatingHours: string | null;
   hourlyRateLabel: string | null;
+  isAvailable?: boolean;
   tasks: Array<{
     id: string;
     status: string;
@@ -96,6 +97,7 @@ export default function ProviderPortalPage() {
   const [serviceArea, setServiceArea] = useState("");
   const [operatingHours, setOperatingHours] = useState("");
   const [hourlyRateLabel, setHourlyRateLabel] = useState("");
+  const [isAvailable, setIsAvailable] = useState(true);
 
   const load = useCallback(async () => {
     if (!providerSession) {
@@ -125,6 +127,7 @@ export default function ProviderPortalPage() {
       setServiceArea(json.provider.serviceArea ?? "");
       setOperatingHours(json.provider.operatingHours ?? "");
       setHourlyRateLabel(json.provider.hourlyRateLabel ?? "");
+      setIsAvailable(json.provider.isAvailable ?? true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load portal");
     } finally {
@@ -165,6 +168,7 @@ export default function ProviderPortalPage() {
           serviceArea: serviceArea.trim(),
           operatingHours: operatingHours.trim(),
           hourlyRateLabel: hourlyRateLabel.trim(),
+          isAvailable,
         }),
       });
       if (!res.ok) {
@@ -456,6 +460,16 @@ export default function ProviderPortalPage() {
               onChange={(e) => setHourlyRateLabel(e.target.value)}
               className="w-full rounded-lg border border-[#d6cfc2] bg-[#faf8f5] px-3 py-2 text-xs"
             />
+          </div>
+          <div className="sm:col-span-2 flex items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1A1917]">
+              <input
+                type="checkbox"
+                checked={isAvailable}
+                onChange={(e) => setIsAvailable(e.target.checked)}
+              />
+              Available for new family requests
+            </label>
           </div>
           <div className="sm:col-span-2 flex items-center gap-3">
             <button

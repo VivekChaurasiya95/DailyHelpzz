@@ -61,10 +61,17 @@ const NAV_ITEMS = [
   { href: "/activity", label: "Activity", icon: Activity },
 ];
 
+const GUEST_PERSONA: DemoPersona = {
+  id: "",
+  name: "Guest",
+  roleLabel: "Sign in to get started",
+  profileId: "",
+};
+
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const [personaId, setPersonaIdState] = useState<string>(DEMO_PERSONAS[0].id);
+  const [personaId, setPersonaIdState] = useState<string>("");
   const [customUser, setCustomUser] = useState<DemoPersona | null>(null);
-  const [familyId, setFamilyId] = useState<string>(DEFAULT_FAMILY_ID);
+  const [familyId, setFamilyId] = useState<string>("");
   const [providerSession, setProviderSession] =
     useState<ProviderSession | null>(null);
   const [pendingCount, setPendingCount] = useState<number>(0);
@@ -92,8 +99,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const persona =
     customUser ??
-    DEMO_PERSONAS.find((p) => p.id === personaId) ??
-    DEMO_PERSONAS[0];
+    (personaId ? DEMO_PERSONAS.find((p) => p.id === personaId) : undefined) ??
+    GUEST_PERSONA;
 
   const persistAuth = (next: {
     customUser: DemoPersona | null;
@@ -157,12 +164,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const clearCustomAuth = () => {
     setCustomUser(null);
     setProviderSession(null);
-    setFamilyId(DEFAULT_FAMILY_ID);
-    setPersonaIdState(DEMO_PERSONAS[0].id);
+    setFamilyId("");
+    setPersonaIdState("");
     setWebAuthToken(null);
     persistAuth({
       customUser: null,
-      familyId: DEFAULT_FAMILY_ID,
+      familyId: "",
       providerSession: null,
       authToken: null,
     });
@@ -170,6 +177,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    if (!persona.id || !familyId) {
+      setPendingCount(0);
+      return;
+    }
     apiFetch<{ requests: Array<{ status: string }> }>(
       `/api/families/${familyId}`,
       persona.id
@@ -223,24 +234,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {!customUser && !providerSession && (
-                <label className="flex items-center gap-2 text-xs text-[#57554F]">
-                  <span className="hidden sm:inline">Acting as:</span>
-                  <select
-                    aria-label="Acting as family member"
-                    value={persona.id}
-                    onChange={(e) => setPersonaId(e.target.value)}
-                    className="rounded-xl border border-[#D6D4CE] bg-[#F5F4F0] px-2.5 py-1.5 text-sm font-medium text-[#1A1917] focus:outline-none focus:ring-2 focus:ring-[#1C1B19]"
-                  >
-                    {DEMO_PERSONAS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — {p.roleLabel}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
               {providerSession && (
                 <Link
                   href="/provider-portal"

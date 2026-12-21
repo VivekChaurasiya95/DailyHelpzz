@@ -15,6 +15,7 @@
     "prisma:reset": "prisma migrate reset --force"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1194.0",
     "@dailyhelpz/config": "workspace:*",
     "@dailyhelpz/contracts": "workspace:*",
     "@dailyhelpz/shared": "workspace:*",
@@ -32,4 +33,3 @@
     "vitest": "^3.0.6"
   }
 }
-

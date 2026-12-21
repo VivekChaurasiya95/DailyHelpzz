@@ -131,6 +131,7 @@ export async function registerRequestRoutes(app: FastifyInstance) {
     await assertFamilyMember(request.familyId, actorUserId);
 
     const providers = await prisma.provider.findMany({
+      where: { isAvailable: true },
       orderBy: { name: "asc" },
     });
 
