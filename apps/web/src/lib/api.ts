@@ -1,7 +1,8 @@
 import { DEMO_FAMILY_ID, DEMO_USERS } from "@dailyhelpz/shared";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001";
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || "http://localhost:3001"
+).replace(/\/+$/, "");
 
 export interface DemoPersona {
   id: string;

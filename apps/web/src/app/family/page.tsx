@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { familyMemberUrl } from "@/lib/detail-links";
 import { usePersona } from "@/components/AppShell";
+import FamilyAccess from "@/components/FamilyAccess";
 
 interface MemberSummary {
   id: string;
@@ -22,6 +24,14 @@ interface MembershipItem {
 }
 
 export default function FamilyListPage() {
+  return (
+    <FamilyAccess requireFamily={false}>
+      <FamilyListPageContent />
+    </FamilyAccess>
+  );
+}
+
+function FamilyListPageContent() {
   const { persona, familyId, setFamilyId } = usePersona();
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [memberships, setMemberships] = useState<MembershipItem[]>([]);
@@ -30,8 +40,14 @@ export default function FamilyListPage() {
   const [joinCode, setJoinCode] = useState("");
   const [joinStatus, setJoinStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setError(null);
+    if (!familyId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [membersRes, familyRes] = await Promise.all([
@@ -57,6 +73,8 @@ export default function FamilyListPage() {
       setFamilyName(fam?.name ?? "Your Family");
       setInviteCode(fam?.inviteCode ?? null);
       setMemberships(fam?.memberships ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load your family.");
     } finally {
       setLoading(false);
     }
@@ -96,15 +114,16 @@ export default function FamilyListPage() {
     membershipId: string,
     role: "OWNER" | "COORDINATOR" | "CAREGIVER" | "MEMBER"
   ) => {
-    await apiFetch(
-      `/api/families/${familyId}/members/${membershipId}/role`,
-      persona.id,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ role }),
-      }
-    );
-    await load();
+    try {
+      await apiFetch(
+        `/api/families/${familyId}/members/${membershipId}/role`,
+        persona.id,
+        { method: "PATCH", body: JSON.stringify({ role }) }
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update the family role.");
+    }
   };
 
   return (
@@ -134,7 +153,7 @@ export default function FamilyListPage() {
       >
         <div className="flex items-center gap-2 text-xs font-medium text-[#57554F]">
           <KeyRound className="w-4 h-4 text-[#1C1B19]" />
-          Join another family:
+          {familyId ? "Join another family" : "Join a family"}
         </div>
         <input
           type="text"
@@ -153,6 +172,8 @@ export default function FamilyListPage() {
           <span className="text-xs text-[#26523D]">{joinStatus}</span>
         )}
       </form>
+
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
 
       {isOwner && memberships.length > 0 && (
         <div className="rounded-2xl bg-white border border-[#e4dfd5] p-5 space-y-3">
@@ -203,7 +224,7 @@ export default function FamilyListPage() {
             return (
               <Link
                 key={m.id}
-                href={`/family/${m.id}`}
+                href={familyMemberUrl(m.id)}
                 className="rounded-2xl bg-white border border-[#E9E8E4] p-5 hover:border-[#1C1B19] transition-colors space-y-3"
               >
                 <div className="flex items-start justify-between">

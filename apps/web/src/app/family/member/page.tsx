@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+import DetailRoute from "@/components/DetailRoute";
 import { CONSENT_SCOPE_DEFINITIONS, DEMO_USERS } from "@dailyhelpz/shared";
 
 interface ProfileConsentsResponse {
@@ -42,7 +42,15 @@ interface RoutineCheckIn {
 const ALL_SCOPES = CONSENT_SCOPE_DEFINITIONS;
 
 export default function MemberDetailPage() {
-  const params = useParams<{ profileId: string }>();
+  return (
+    <DetailRoute section="family" detailPage="member">
+      {(profileId) => <MemberDetail profileId={profileId} />}
+    </DetailRoute>
+  );
+}
+
+function MemberDetail({ profileId }: { profileId: string }) {
+  const params = { profileId };
   const { persona } = usePersona();
   const [data, setData] = useState<ProfileConsentsResponse | null>(null);
   const [loading, setLoading] = useState(true);

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PlusCircle } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { requestDetailUrl } from "@/lib/detail-links";
 import { usePersona } from "@/components/AppShell";
+import FamilyAccess from "@/components/FamilyAccess";
 
 interface RequestSummary {
   id: string;
@@ -24,6 +26,14 @@ const STATUS_FILTERS = [
 ];
 
 export default function RequestsListPage() {
+  return (
+    <FamilyAccess>
+      <RequestsListPageContent />
+    </FamilyAccess>
+  );
+}
+
+function RequestsListPageContent() {
   const { persona, familyId } = usePersona();
   const [requests, setRequests] = useState<RequestSummary[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -110,7 +120,7 @@ export default function RequestsListPage() {
             .map((req) => (
             <Link
               key={req.id}
-              href={`/requests/${req.id}`}
+              href={requestDetailUrl(req.id)}
               className="block rounded-xl bg-white border border-[#e4dfd5] p-4 hover:border-[#1b6b52] transition-colors"
             >
               <div className="flex items-center justify-between gap-2 text-xs text-[#55625d]">

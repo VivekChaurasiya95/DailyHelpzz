@@ -2,8 +2,8 @@
 
 import OlaMap from "@/components/OlaMap";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+import DetailRoute from "@/components/DetailRoute";
 
 interface PlanStep {
   type: string;
@@ -116,7 +117,16 @@ interface RequestDetailResponse {
 }
 
 export default function RequestDetailPage() {
-  const params = useParams<{ requestId: string }>();
+  return (
+    <DetailRoute section="requests" detailPage="detail">
+      {(requestId) => <RequestDetail requestId={requestId} />}
+    </DetailRoute>
+  );
+}
+
+function RequestDetail({ requestId }: { requestId: string }) {
+  const params = { requestId };
+  const retryPlanning = useSearchParams().get("planning") === "retry";
   const { persona } = usePersona();
   const [data, setData] = useState<RequestDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -624,6 +634,11 @@ export default function RequestDetailPage() {
         <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-900">
           {error}
         </div>
+      )}
+      {retryPlanning && !latestPlan && !error && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+          This request was saved. Use Re-run plan to try preparing the plan again.
+        </p>
       )}
 
       {(request.urgencyLabel === "URGENT_REVIEW" ||

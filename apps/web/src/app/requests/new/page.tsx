@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Send } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { requestDetailUrl } from "@/lib/detail-links";
 import { usePersona } from "@/components/AppShell";
+import FamilyAccess from "@/components/FamilyAccess";
 
 interface FamilyMemberOption {
   id: string;
@@ -20,6 +22,14 @@ const CATEGORIES = [
 ] as const;
 
 export default function NewRequestPage() {
+  return (
+    <FamilyAccess>
+      <NewRequestPageContent />
+    </FamilyAccess>
+  );
+}
+
+function NewRequestPageContent() {
   const router = useRouter();
   const { persona, familyId } = usePersona();
   const [members, setMembers] = useState<FamilyMemberOption[]>([]);
@@ -42,28 +52,34 @@ export default function NewRequestPage() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     apiFetch<{ members: FamilyMemberOption[] }>(
       `/api/families/${familyId}/members`,
-      persona.id
+      persona.id,
+      { signal: controller.signal }
     )
       .then((res) => {
         setMembers(res.members);
-        if (res.members.length > 0 && !requesterProfileId) {
-          setRequesterProfileId(
-            persona.profileId &&
-              res.members.some((m) => m.id === persona.profileId)
-              ? persona.profileId
-              : res.members[0].id
-          );
-        }
+        setRequesterProfileId((current) => {
+          if (res.members.some((member) => member.id === current)) return current;
+          return res.members.find((member) => member.id === persona.profileId)?.id
+            ?? res.members[0]?.id ?? "";
+        });
       })
-      .catch(() => {
-        // handled on submit if empty
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : "Unable to load family members.");
+        }
       });
+    return () => controller.abort();
   }, [familyId, persona.id, persona.profileId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requesterProfileId) {
+      setError("Choose a family member before submitting.");
+      return;
+    }
     if (message.trim().length < 3) {
       setError("Please describe what help is needed.");
       return;
@@ -86,14 +102,17 @@ export default function NewRequestPage() {
         }
       );
 
-      // Automatically run the understanding & policy step
-      await apiFetch(
-        `/api/assistance-requests/${created.request.id}/understand`,
-        persona.id,
-        { method: "POST", body: "{}" }
-      );
-
-      router.push(`/requests/${created.request.id}`);
+      let destination = requestDetailUrl(created.request.id);
+      try {
+        await apiFetch(
+          `/api/assistance-requests/${created.request.id}/understand`,
+          persona.id,
+          { method: "POST", body: "{}" }
+        );
+      } catch {
+        destination += "&planning=retry";
+      }
+      router.replace(destination);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit request");
       setSubmitting(false);

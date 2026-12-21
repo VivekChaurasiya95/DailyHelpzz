@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PhoneCall, ShieldAlert } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+import FamilyAccess from "@/components/FamilyAccess";
 
 interface SimulationResult {
   isDemoSimulation: boolean;
@@ -19,6 +20,32 @@ interface SimulationResult {
 }
 
 export default function EmergencyDemoPage() {
+  return (
+    <div className="max-w-2xl mx-auto space-y-5">
+      <div className="rounded-2xl bg-amber-50 border border-amber-300 p-5 flex items-start gap-3">
+        <ShieldAlert className="w-5 h-5 text-amber-900 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <span className="inline-block text-[11px] font-semibold uppercase tracking-wide bg-amber-200 text-amber-950 px-2 py-0.5 rounded">
+            Demo simulation only (404Error module)
+          </span>
+          <h1 className="text-lg font-semibold text-amber-950">
+            Urgent-Concern Escalation Preview
+          </h1>
+          <p className="text-xs text-amber-900">
+            This prototype does not place real emergency calls or dispatch
+            responders. In immediate danger, always contact local emergency
+            services (911 / 112) directly.
+          </p>
+        </div>
+      </div>
+      <FamilyAccess>
+        <EmergencyDemoControls />
+      </FamilyAccess>
+    </div>
+  );
+}
+
+function EmergencyDemoControls() {
   const { persona, familyId } = usePersona();
   const [situationSummary, setSituationSummary] = useState(
     "Meera reported feeling dizzy and asked for family check-in."
@@ -57,24 +84,7 @@ export default function EmergencyDemoPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
-      <div className="rounded-2xl bg-amber-50 border border-amber-300 p-5 flex items-start gap-3">
-        <ShieldAlert className="w-5 h-5 text-amber-900 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <span className="inline-block text-[11px] font-semibold uppercase tracking-wide bg-amber-200 text-amber-950 px-2 py-0.5 rounded">
-            Demo simulation only (404Error module)
-          </span>
-          <h1 className="text-lg font-semibold text-amber-950">
-            Urgent-Concern Escalation Preview
-          </h1>
-          <p className="text-xs text-amber-900">
-            This prototype does not place real emergency calls or dispatch
-            responders. In immediate danger, always contact local emergency
-            services (911 / 112) directly.
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-5">
       <form
         onSubmit={runSimulation}
         className="rounded-2xl bg-white border border-[#e4dfd5] p-6 space-y-4"

@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { familyMemberUrl, requestDetailUrl } from "@/lib/detail-links";
 import { usePersona } from "@/components/AppShell";
 
 interface FamilyDashboardData {
@@ -74,7 +75,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export default function FamilyHomePage() {
-  const { persona, familyId } = usePersona();
+  const { persona, familyId, sessionReady } = usePersona();
   const [data, setData] = useState<FamilyDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +92,8 @@ export default function FamilyHomePage() {
         body: "{}",
       });
       await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update the task.");
     } finally {
       setTaskBusyId(null);
     }
@@ -121,7 +124,7 @@ export default function FamilyHomePage() {
     void loadDashboard();
   }, [persona.id, familyId]);
 
-  if (loading) {
+  if (!sessionReady || loading) {
     return (
       <div className="space-y-4">
         <div className="h-24 rounded-2xl bg-white border border-[#e4dfd5] animate-pulse" />
@@ -148,10 +151,10 @@ export default function FamilyHomePage() {
           </p>
           <div className="pt-2">
             <Link
-              href="/auth"
+              href={persona.id ? "/family" : "/auth"}
               className="inline-flex items-center gap-2 rounded-2xl bg-[#FAF9F6] px-5 py-3 text-sm font-semibold text-[#1A1917] hover:bg-[#F3F2EE]"
             >
-              Sign in or Create Account
+              {persona.id ? "Enter a family invite code" : "Sign in or Create Account"}
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -260,9 +263,9 @@ export default function FamilyHomePage() {
             </p>
           </div>
           <Link
-            href={`/requests/${
+            href={requestDetailUrl(
               data.requests.find((r) => r.status === "AWAITING_APPROVAL")!.id
-            }`}
+            )}
             className="shrink-0 rounded-xl bg-[#1C1B19] px-4 py-2 text-xs font-medium text-[#FAF9F6] hover:bg-[#121110]"
           >
             Review &amp; approve →
@@ -291,7 +294,7 @@ export default function FamilyHomePage() {
                 >
                   <div className="space-y-0.5">
                     <Link
-                      href={`/requests/${task.requestId}`}
+                      href={requestDetailUrl(task.requestId)}
                       className="text-sm font-medium text-[#1c2421] hover:text-[#1b6b52]"
                     >
                       {task.type.replace(/_/g, " ")} for {task.requesterName}
@@ -395,7 +398,7 @@ export default function FamilyHomePage() {
           {data.profiles.map((member) => (
             <Link
               key={member.id}
-              href={`/family/${member.id}`}
+              href={familyMemberUrl(member.id)}
               className="rounded-2xl bg-white border border-[#E9E8E4] p-4 hover:border-[#1C1B19] transition-colors flex flex-col justify-between gap-3"
             >
               <div>
@@ -464,7 +467,7 @@ export default function FamilyHomePage() {
             {data.requests.slice(0, 5).map((req) => (
               <Link
                 key={req.id}
-                href={`/requests/${req.id}`}
+                href={requestDetailUrl(req.id)}
                 className="block rounded-xl bg-white border border-[#e4dfd5] p-4 hover:border-[#1b6b52] transition-colors"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Compass,
@@ -44,15 +44,31 @@ const CATEGORY_FILTERS = [
   { label: "Household", value: "HOUSEHOLD_HELP" },
 ];
 
+async function resolveProviderLocations(items: Provider[]) {
+  const olaKey = process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY;
+  return Promise.all(items.map(async (provider) => {
+    if (provider.addressLabel && (
+      provider.latitude == null ||
+      provider.longitude == null ||
+      isLegacyDelhiFallback(provider.latitude, provider.longitude, provider.addressLabel)
+    )) {
+      const geo = await geocodeLocationText(provider.addressLabel, olaKey);
+      if (geo) return { ...provider, latitude: geo.lat, longitude: geo.lng };
+    }
+    return provider;
+  }));
+}
+
 export default function ProvidersPage() {
-  const { persona, familyId } = usePersona();
-  const [providers, setProviders] = useState<Provider[]>([]);
+  const { persona, familyId, sessionReady } = usePersona();
+  const [providerResults, setProviderResults] = useState<Provider[]>([]);
   const [coords, setCoords] = useState<UserLocation | null>(null);
   const [locationInput, setLocationInput] = useState("");
   const [geocoding, setGeocoding] = useState(false);
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [mapExpanded, setMapExpanded] = useState(false);
@@ -62,76 +78,50 @@ export default function ProvidersPage() {
     name?: string;
   } | null>(null);
 
-  const resolveProviderLocations = useCallback(async (items: Provider[]) => {
-    const olaKey = process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY;
-    return Promise.all(
-      items.map(async (p) => {
-        if (
-          p.addressLabel &&
-          (p.latitude == null ||
-            p.longitude == null ||
-            isLegacyDelhiFallback(p.latitude, p.longitude, p.addressLabel))
-        ) {
-          const geo = await geocodeLocationText(p.addressLabel, olaKey);
-          if (geo) {
-            return { ...p, latitude: geo.lat, longitude: geo.lng };
-          }
-        }
-        return p;
-      })
+  const providers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return providerResults.filter((provider) =>
+      (!category || provider.category === category) &&
+      (!query || [provider.name, provider.addressLabel, provider.serviceTag]
+        .some((value) => value?.toLowerCase().includes(query)))
     );
-  }, []);
+  }, [providerResults, category, search]);
 
-  const loadProvidersForCoords = useCallback(
-    async (targetCoords: UserLocation | null) => {
-      setLoading(true);
-      setError(null);
-      try {
-        let items: Provider[] = [];
-        if (targetCoords) {
-          const res = await apiFetch<{ providers: Provider[] }>(
-            `/api/providers/nearby?lat=${targetCoords.lat}&lng=${targetCoords.lng}`,
-            persona.id
-          );
-          items = res.providers;
-        } else {
-          const params = new URLSearchParams();
-          if (category) params.set("category", category);
-          if (search.trim()) params.set("q", search.trim());
-          const qs = params.toString() ? `?${params.toString()}` : "";
-          const res = await apiFetch<{ providers: Provider[] }>(
-            `/api/families/${familyId}/providers${qs}`,
-            persona.id
-          );
-          items = res.providers;
+  const hasFamily = Boolean(persona.id && familyId);
+  const providerPath = coords
+    ? `/api/providers/nearby?lat=${coords.lat}&lng=${coords.lng}`
+    : hasFamily ? `/api/families/${encodeURIComponent(familyId)}/providers` : "";
+
+  useEffect(() => {
+    if (!sessionReady) return;
+    setError(null);
+    if (!providerPath) {
+      setProviderResults([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setProviderResults([]);
+    void apiFetch<{ providers: Provider[] }>(providerPath, persona.id, {
+      signal: controller.signal,
+    })
+      .then((result) => controller.signal.aborted ? [] : resolveProviderLocations(result.providers))
+      .then((items) => {
+        if (!controller.signal.aborted) setProviderResults(items);
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : "Failed to load providers");
         }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [sessionReady, providerPath, persona.id, retryCount]);
 
-        const filtered = items.filter((p) => {
-          if (category && p.category !== category) return false;
-          if (search.trim()) {
-            const q = search.trim().toLowerCase();
-            return (
-              p.name.toLowerCase().includes(q) ||
-              p.addressLabel.toLowerCase().includes(q) ||
-              (p.serviceTag ?? "").toLowerCase().includes(q)
-            );
-          }
-          return true;
-        });
-
-        setProviders(await resolveProviderLocations(filtered));
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to load providers"
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [persona.id, familyId, category, search, resolveProviderLocations]
-  );
-
-  const detectBrowserGps = useCallback(async () => {
+  const detectBrowserGps = async () => {
     setStatusMsg(null);
     setRouteTarget(null);
     if (typeof navigator !== "undefined" && navigator.geolocation) {
@@ -149,16 +139,11 @@ export default function ProvidersPage() {
       });
       if (gps) {
         setCoords(gps);
-        await loadProvidersForCoords(gps);
         return;
       }
     }
-    await loadProvidersForCoords(coords);
-  }, [coords, loadProvidersForCoords]);
-
-  useEffect(() => {
-    void loadProvidersForCoords(coords);
-  }, [loadProvidersForCoords, coords]);
+    setStatusMsg("Location access is unavailable. Enter an area or city to search.");
+  };
 
   const handleMarkLocation = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -314,7 +299,7 @@ export default function ProvidersPage() {
         <div className="rounded-2xl bg-white border border-rose-200 p-6 space-y-2">
           <p className="text-sm font-medium text-rose-900">{error}</p>
           <button
-            onClick={() => void loadProvidersForCoords(coords)}
+            onClick={() => setRetryCount((count) => count + 1)}
             className="rounded-lg bg-[#1b6b52] px-4 py-2 text-xs font-medium text-white"
           >
             Retry
@@ -322,7 +307,9 @@ export default function ProvidersPage() {
         </div>
       ) : providers.length === 0 ? (
         <div className="rounded-2xl bg-white border border-[#e4dfd5] p-6 text-center text-sm text-[#55625d]">
-          No service providers matched your filter.
+          {providerPath
+            ? "No service providers matched your filter."
+            : "Enter a location or use GPS to see nearby providers."}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

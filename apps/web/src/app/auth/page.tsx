@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Users, Wrench } from "lucide-react";
-import { apiFetch, DEFAULT_FAMILY_ID } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
 
 const SERVICE_OPTIONS = [
@@ -80,7 +80,7 @@ export default function AuthPage() {
               roleLabel,
               profileId: res.profileId ?? "",
             },
-            activeFamily?.id ?? DEFAULT_FAMILY_ID,
+            activeFamily?.id,
             res.token ?? null
           );
         } else {
@@ -100,7 +100,7 @@ export default function AuthPage() {
               roleLabel: res.family ? `${res.family.name}` : "Family Member",
               profileId: res.profileId ?? "",
             },
-            res.family?.id ?? DEFAULT_FAMILY_ID,
+            res.family?.id,
             res.token ?? null
           );
         }
@@ -367,7 +367,7 @@ export default function AuthPage() {
           </button>
         </form>
 
-        {providerSession && (
+        {(providerSession || persona.id) && (
           <button
             type="button"
             onClick={() => {
@@ -377,7 +377,7 @@ export default function AuthPage() {
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#d6cfc2] py-2 text-xs font-medium text-[#55625d] hover:text-[#1c2421]"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Sign out of {providerSession.name}
+            Sign out of {providerSession?.name ?? persona.name}
           </button>
         )}
       </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { usePersona } from "@/components/AppShell";
+import FamilyAccess from "@/components/FamilyAccess";
 
 interface ActivityEvent {
   id: string;
@@ -24,6 +25,14 @@ interface MemberOption {
 }
 
 export default function ActivityPage() {
+  return (
+    <FamilyAccess>
+      <ActivityPageContent />
+    </FamilyAccess>
+  );
+}
+
+function ActivityPageContent() {
   const { persona, familyId } = usePersona();
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [requests, setRequests] = useState<RequestOption[]>([]);

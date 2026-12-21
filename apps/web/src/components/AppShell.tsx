@@ -15,6 +15,7 @@ import {
   Wrench,
 } from "lucide-react";
 import {
+  API_BASE_URL,
   apiFetch,
   DEFAULT_FAMILY_ID,
   DEMO_PERSONAS,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/api";
 
 interface PersonaContextValue {
+  sessionReady: boolean;
   persona: DemoPersona;
   familyId: string;
   providerSession: ProviderSession | null;
@@ -39,6 +41,7 @@ interface PersonaContextValue {
 }
 
 const PersonaContext = createContext<PersonaContextValue>({
+  sessionReady: false,
   persona: DEMO_PERSONAS[0],
   familyId: DEFAULT_FAMILY_ID,
   providerSession: null,
@@ -68,10 +71,14 @@ const GUEST_PERSONA: DemoPersona = {
   profileId: "",
 };
 
+const SESSION_STORAGE_KEY = `dailyhelpz_auth:${API_BASE_URL}`;
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [personaId, setPersonaIdState] = useState<string>("");
   const [customUser, setCustomUser] = useState<DemoPersona | null>(null);
-  const [familyId, setFamilyId] = useState<string>("");
+  const [familyId, setActiveFamilyId] = useState<string>("");
+  const [sessionReady, setSessionReady] = useState(false);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [providerSession, setProviderSession] =
     useState<ProviderSession | null>(null);
   const [pendingCount, setPendingCount] = useState<number>(0);
@@ -79,21 +86,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("dailyhelpz_auth");
+      const saved = window.localStorage.getItem(SESSION_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as {
+          personaId?: string;
           customUser?: DemoPersona | null;
           familyId?: string;
           providerSession?: ProviderSession | null;
           authToken?: string | null;
         };
+        if (parsed.personaId) setPersonaIdState(parsed.personaId);
         if (parsed.customUser) setCustomUser(parsed.customUser);
-        if (parsed.familyId) setFamilyId(parsed.familyId);
+        if (parsed.familyId) setActiveFamilyId(parsed.familyId);
         if (parsed.providerSession) setProviderSession(parsed.providerSession);
-        if (parsed.authToken) setWebAuthToken(parsed.authToken);
+        if (parsed.authToken) {
+          setAuthToken(parsed.authToken);
+          setWebAuthToken(parsed.authToken);
+        }
       }
     } catch {
       // ignore storage errors
+    } finally {
+      setSessionReady(true);
     }
   }, []);
 
@@ -103,26 +117,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     GUEST_PERSONA;
 
   const persistAuth = (next: {
+    personaId?: string;
     customUser: DemoPersona | null;
     familyId: string;
     providerSession: ProviderSession | null;
     authToken?: string | null;
   }) => {
     try {
-      window.localStorage.setItem("dailyhelpz_auth", JSON.stringify(next));
+      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // ignore
     }
   };
 
+  const setFamilyId = (id: string) => {
+    setActiveFamilyId(id);
+    persistAuth({ personaId, customUser, familyId: id, providerSession, authToken });
+  };
+
   const setPersonaId = (id: string) => {
     setCustomUser(null);
     setProviderSession(null);
-    setFamilyId(DEFAULT_FAMILY_ID);
+    setActiveFamilyId(DEFAULT_FAMILY_ID);
     setPersonaIdState(id);
     setWebAuthToken(null);
+    setAuthToken(null);
     persistAuth({
       customUser: null,
+      personaId: id,
       familyId: DEFAULT_FAMILY_ID,
       providerSession: null,
       authToken: null,
@@ -134,11 +156,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     newFamilyId?: string | null,
     token?: string | null
   ) => {
-    const nextFamily = newFamilyId ?? DEFAULT_FAMILY_ID;
+    const nextFamily = newFamilyId ?? "";
     setProviderSession(null);
     setCustomUser(user);
-    setFamilyId(nextFamily);
+    setPersonaIdState("");
+    setActiveFamilyId(nextFamily);
     setWebAuthToken(token ?? null);
+    setAuthToken(token ?? null);
     persistAuth({
       customUser: user,
       familyId: nextFamily,
@@ -155,18 +179,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const nextProvider = { ...provider, token: resolvedToken };
     setProviderSession(nextProvider);
     persistAuth({
+      personaId,
       customUser,
       familyId,
       providerSession: nextProvider,
+      authToken,
     });
   };
 
   const clearCustomAuth = () => {
     setCustomUser(null);
     setProviderSession(null);
-    setFamilyId("");
+    setActiveFamilyId("");
     setPersonaIdState("");
     setWebAuthToken(null);
+    setAuthToken(null);
     persistAuth({
       customUser: null,
       familyId: "",
@@ -177,7 +204,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    if (!persona.id || !familyId) {
+    if (!sessionReady || !persona.id || !familyId) {
       setPendingCount(0);
       return;
     }
@@ -197,11 +224,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [persona.id, familyId, pathname]);
+  }, [sessionReady, persona.id, familyId, pathname]);
 
   return (
     <PersonaContext.Provider
       value={{
+        sessionReady,
         persona,
         familyId,
         providerSession,

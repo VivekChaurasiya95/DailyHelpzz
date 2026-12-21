@@ -1,0 +1,40 @@
+{
+  "name": "dailyhelpzz",
+  "deploy": {
+    "install": "npx --yes pnpm@10.34.9 install --frozen-lockfile",
+    "build": "npx --yes pnpm@10.34.9 -r --filter '@dailyhelpz/web^...' run build && DAILYHELPZ_STATIC_EXPORT=1 NEXT_PUBLIC_API_BASE_URL=\"${NEXT_PUBLIC_API_BASE_URL:-https://dailyhelpzz.onrender.com}\" npx --yes pnpm@10.34.9 --filter '@dailyhelpz/web' run build",
+    "output_directory": "apps/web/out"
+  },
+  "routes": {
+    "/requests/new": {
+      "to": "/requests/new/index.html"
+    },
+    "/requests/new/": {
+      "to": "/requests/new/index.html"
+    },
+    "/requests/detail": {
+      "to": "/requests/detail/index.html"
+    },
+    "/requests/detail/": {
+      "to": "/requests/detail/index.html"
+    },
+    "/family/member": {
+      "to": "/family/member/index.html"
+    },
+    "/family/member/": {
+      "to": "/family/member/index.html"
+    },
+    "/requests/:id": {
+      "to": "/requests/detail/index.html"
+    },
+    "/requests/:id/": {
+      "to": "/requests/detail/index.html"
+    },
+    "/family/:id": {
+      "to": "/family/member/index.html"
+    },
+    "/family/:id/": {
+      "to": "/family/member/index.html"
+    }
+  }
+}
